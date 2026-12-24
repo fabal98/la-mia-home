@@ -7,6 +7,9 @@ import android.view.View
 import kotlin.math.*
 import kotlin.random.Random
 
+/** What the screensaver says about sport: two badges, or none for a race. */
+class SportLine(val home: Bitmap?, val guest: Bitmap?, val name: String, val state: String, val live: Boolean)
+
 /** How the clock looks on the screensaver. */
 enum class ClockStyle { LARGE, SMALL, NONE }
 
@@ -19,6 +22,9 @@ abstract class SaverView(c: Context, private val font: Typeface, private val vei
     var date = ""
     var shift = 0f
     var forecast: Bitmap? = null
+    var sport: SportLine? = null
+    /** Where the clock stands so high that there is no room above it. */
+    private var lowGame = false
     var style = ClockStyle.LARGE
     /** How long this picture stays, in seconds. */
     var span = 80f
@@ -45,6 +51,8 @@ abstract class SaverView(c: Context, private val font: Typeface, private val vei
         canvas.save(); canvas.scale(width / W, height / H)
         picture(canvas, t, 1f - (t / (span / 2 + 5)).coerceAtMost(2f))
         fall(canvas, t)
+        if (style == ClockStyle.LARGE && lowGame) game(canvas, W / 2 + shift, if (forecast == null) 674f else H - Forecast.H * 1.2f - 34, true)
+        if (style != ClockStyle.LARGE) game(canvas, 56f + shift, if (style == ClockStyle.SMALL) 540f else 674f, false)
         if (style == ClockStyle.SMALL) { canvas.drawText(time, 52f + shift, 640f, corner); canvas.drawText(date, 56f + shift, 674f, cornerDate) }
         forecast?.let { b ->
             pic.alpha = 235; val k = if (style == ClockStyle.LARGE) 1.2f else .92f
@@ -55,9 +63,27 @@ abstract class SaverView(c: Context, private val font: Typeface, private val vei
         postInvalidateOnAnimation()
     }
 
+    /** One line of sport. Its middle is at x, or its beginning when there is a small clock. */
+    private fun game(canvas: Canvas, x: Float, y: Float, middle: Boolean) {
+        val s = sport ?: return; val pen = if (middle) small else cornerDate
+        val side = pen.textAlign; pen.textAlign = Paint.Align.LEFT
+        val badge = pen.textSize * 1.35f; val gap = pen.textSize * .45f; val state = (if (s.live) "●  " else "") + s.state
+        val name = pen.measureText(s.name); val wide = (if (s.home == null) 0f else badge + gap) + name + (if (s.guest == null) 0f else badge + gap) + gap * 2 + pen.measureText(state)
+        var at = if (middle) x - wide / 2 else x
+        fun crest(b: Bitmap?) { if (b == null) return; val k = badge / max(b.width, b.height); val w = b.width * k; val h = b.height * k; val cy = y - pen.textSize * .34f
+            pic.alpha = 255; box.set(at + (badge - w) / 2, cy - h / 2, at + (badge + w) / 2, cy + h / 2); canvas.drawBitmap(b, null, box, pic) }
+        if (s.home != null) { crest(s.home); at += badge + gap }
+        canvas.drawText(s.name, at, y, pen); at += name + gap
+        if (s.guest != null) { crest(s.guest); at += badge + gap }
+        pen.color = if (s.live) Color.rgb(120, 236, 156) else Color.WHITE
+        canvas.drawText(state, at + gap, y, pen)
+        pen.color = Color.WHITE; pen.textAlign = side
+    }
+
     /** The large clock, drawn by the picture itself, as mountains may stand in front of it. */
     protected fun largeClock(canvas: Canvas, foot: Float) {
         if (style != ClockStyle.LARGE) return
+        lowGame = foot < 300; if (!lowGame) game(canvas, W / 2 + shift, foot - 254, true)
         canvas.drawText(date, W / 2 + shift, foot - 206, small); canvas.drawText(time, W / 2 + shift, foot, big)
     }
 

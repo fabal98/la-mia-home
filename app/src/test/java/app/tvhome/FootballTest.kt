@@ -28,10 +28,10 @@ class FootballTest {
     @Test fun matchDay() {
         val z = java.time.ZoneId.of("Europe/Paris"); fun at(x: String) = java.time.Instant.parse(x).toEpochMilli()
         val m = Match(at("2027-01-03T19:45:00Z"), true, "Bologna", "Juventus", "107", "111", "Serie A")
-        assertNull(Football.today(listOf(m), at("2027-01-02T22:30:00Z"), z))
-        assertEquals(m, Football.today(listOf(m), at("2027-01-02T23:30:00Z"), z)) // after midnight in Paris
-        assertEquals(m, Football.today(listOf(m), at("2027-01-03T21:00:00Z"), z))
-        assertNull(Football.today(listOf(m), at("2027-01-03T22:46:00Z"), z))
+        assertNull(Fan.today(listOf(m), at("2027-01-02T22:30:00Z"), z))
+        assertEquals(m, Fan.today(listOf(m), at("2027-01-02T23:30:00Z"), z)) // after midnight in Paris
+        assertEquals(m, Fan.today(listOf(m), at("2027-01-03T21:00:00Z"), z))
+        assertNull(Fan.today(listOf(m), at("2027-01-03T22:46:00Z"), z))
         assertEquals("tra 3 h 12 min", Football.countdown(m, m.start - 192 * 60_000)); assertEquals("tra 2 h", Football.countdown(m, m.start - 120 * 60_000))
         assertEquals("tra 1 min", Football.countdown(m, m.start - 5_000)); assertNull(Football.countdown(m, m.start))
     }

@@ -12,7 +12,7 @@ data class Player(val number: String, val name: String)
 data class Squad(val formation: String, val first: List<Player>)
 /** One line of the statistics, with the share of the home side from 0 to 1. */
 data class Stat(val name: String, val home: String, val away: String, val share: Float)
-data class Standing(val rank: Int, val team: String, val id: String, val played: Int, val points: Int)
+data class Standing(val rank: Int, val team: String, val id: String, val played: Int, val points: String)
 
 /** All there is to know about one match. Everything may be missing: line-ups come an hour before, statistics from the kick-off on. */
 data class MatchInfo(val ground: String = "", val referee: String = "", val moments: List<Moment> = emptyList(), val home: Squad? = null, val away: Squad? = null,
@@ -47,7 +47,7 @@ data class MatchInfo(val ground: String = "", val referee: String = "", val mome
             val table = d.optJSONObject("standings")?.optJSONArray("groups").items().map { g -> g.optJSONObject("standings")?.optJSONArray("entries").items().map { e ->
                 val s = e.optJSONArray("stats").items().associate { it.optString("name") to it.optString("displayValue") }
                 fun n(key: String) = s[key]?.toDoubleOrNull()?.toInt() ?: 0
-                Standing(n("rank"), Football.name(e.optString("team")), e.optString("id"), n("gamesPlayed"), n("points"))
+                Standing(n("rank"), Football.name(e.optString("team")), e.optString("id"), n("gamesPlayed"), "${n("points")}")
             }.sortedBy { it.rank } }.firstOrNull { g -> g.any { it.id == homeId } }.orEmpty()
             return MatchInfo(listOf(venue?.optString("fullName"), venue?.optJSONObject("address")?.optString("city")).filterNot { it.isNullOrEmpty() }.joinToString(", "),
                 game?.optJSONArray("officials").items().firstOrNull { it.optJSONObject("position")?.optString("name") == "Referee" }?.optString("displayName").orEmpty(),

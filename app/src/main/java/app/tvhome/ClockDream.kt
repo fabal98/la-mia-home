@@ -31,6 +31,7 @@ object Saver {
     fun folder(c: Context) = read(c, "saver_folder", "")
     fun style(c: Context) = ClockStyle.values().firstOrNull { it.name == read(c, "saver_clock", "LARGE") } ?: ClockStyle.LARGE
     fun forecast(c: Context) = store(c).getBoolean("saver_forecast", true)
+    fun sport(c: Context) = store(c).getBoolean("saver_sport", false)
     val MINUTES = listOf(1, 2, 5, 10, 30)
     fun minutes(c: Context) = store(c).getInt("saver_minutes", 2)
     fun kindName(kind: String) = when (kind) { SOLID -> tr("3D landscapes"); ONLINE -> tr("Online photos"); OWN -> tr("My photos"); else -> tr("Painted landscapes") }
@@ -89,9 +90,33 @@ class Scenery(private val c: Context) {
         }
     }
 
-    fun start() { weather = Weather.last(c); minute.run(); change.run(); forecast.run() }
+    private var sport: SportLine? = null
+    /** Apart from the pictures, so that neither waits for the other. */
+    private val reporter = Executors.newSingleThreadExecutor()
+    private val game = object : Runnable {
+        override fun run() {
+            if (!Saver.sport(c)) return
+            reporter.execute { val s = try { report() } catch (e: Exception) { null }; main.post { sport = s; showTime() } }
+            main.postDelayed(this, 60_000L)
+        }
+    }
+
+    private var ended: Score? = null
+    private var endedFor = ""
+    /** Blocking. What is on, or comes next within a week. Answers are kept for a while, so this may be asked every minute. */
+    private fun report(): SportLine? {
+        val now = System.currentTimeMillis(); val hidden = c.getSharedPreferences("home", Context.MODE_PRIVATE).getBoolean("hide_score", false)
+        val m = Fan.first(Fan.collect(c), now) { it.over || it.key == endedFor }?.takeIf { it.start - now < 7 * 24 * 3_600_000L } ?: return null
+        val score = if (m.event || now < m.start) null else if (m.key == endedFor) ended else Football.score(m)?.also { if (!it.live) { ended = it; endedFor = m.key } }
+        val live = score?.live ?: Fan.playing(m, now) { it.over }
+        val state = listOf(if (score != null && !hidden) score.state else if (live) tr("Live") else if (score != null) tr("Finished") else m.day(now), if (m.event && !hidden) m.note else "").filter { it.isNotEmpty() }.joinToString("  ")
+        fun badge(home: Boolean) = if (m.event) null else Football.badge(m, home, light = false)
+        return SportLine(badge(true), badge(false), if (hidden) m.teams else score?.teams(m) ?: m.teams, state, live)
+    }
+
+    fun start() { weather = Weather.last(c); minute.run(); change.run(); forecast.run(); game.run() }
     fun pause() = main.removeCallbacksAndMessages(null)
-    fun end() { pause(); stage.removeAllViews(); worker.shutdownNow() }
+    fun end() { pause(); stage.removeAllViews(); worker.shutdownNow(); reporter.shutdownNow() }
 
     private var strip: Pair<List<Day>, Bitmap?>? = null
     /** Drawn once, and again when the forecast or the day changes. */
@@ -108,6 +133,7 @@ class Scenery(private val c: Context) {
         v.time = Clock.big(now)
         v.date = listOfNotNull(SimpleDateFormat("EEEE d MMMM", Lang.locale).format(now), weather?.text).joinToString("   ·   ")
         v.forecast = if (Saver.forecast(c)) forecastStrip() else null
+        v.sport = sport
         v.style = Saver.style(c); v.span = Saver.minutes(c) * 60f
         // Never stands still in one place for hours.
         v.shift = (Calendar.getInstance().get(Calendar.MINUTE) % 9 - 4) * 5f

@@ -28,23 +28,24 @@ class SportGamesTest {
         assertNull(Football.scored(null, s(1, 0))); assertEquals(true, Football.scored(s(0, 0), s(1, 0))); assertEquals(false, Football.scored(s(1, 0), s(1, 1)))
         assertNull(Football.scored(s(1, 1), s(1, 0))); assertNull(Football.scored(s(1, 1), s(1, 1)))
     }
+    private val f1 = Leagues.of("racing/f1")!!; private val atp = Leagues.of("tennis/atp")!!
     @Test fun race() {
-        val e = Sports.parseRaces(file("f1.json"), ms("2027-01-10T10:00:00Z"))!!
+        val e = Sports.parseRaces(file("f1.json"), f1, ms("2027-01-10T10:00:00Z")).first()
         assertEquals("Gulf Air Bahrain Grand Prix", e.name); assertEquals(listOf("Practice 1", "Sprint qualifying", "Sprint", "Qualifying", "Race"), e.parts.map { it.name })
         assertEquals("Practice 1", e.next(ms("2027-01-10T10:00:00Z"))!!.name); assertFalse(e.live(ms("2027-01-10T10:00:00Z")))
-        assertNull(Sports.parseRaces(file("f1.json"), ms("2027-03-20T10:00:00Z"))); assertNull(Sports.parseRaces("{}", 0))
+        assertTrue(Sports.parseRaces(file("f1.json"), f1, ms("2027-03-20T10:00:00Z")).isEmpty()); assertTrue(Sports.parseRaces("{}", f1, 0).isEmpty())
         assertEquals("Sun 14 Mar, 16:00", Sports.day(e.parts.last().start, ms("2027-01-10T10:00:00Z"), zone))
     }
     @Test fun tennisAndGames() {
         val t = """{"events":[{"name":"Big Open presented by X","date":"2027-01-17T05:00Z","endDate":"2027-02-01T04:59Z","major":true,"groupings":[{"grouping":{"slug":"mens-singles"},"competitions":[
             {"date":"2027-01-18T05:00Z","status":{"type":{"state":"post"}},"competitors":[{"order":1,"athlete":{"shortName":"A. One"},"linescores":[{"value":6.0},{"value":7.0}]},{"order":2,"athlete":{"shortName":"B. Two"},"linescores":[{"value":4.0},{"value":6.0}]}]},
             {"date":"2027-01-18T07:00Z","status":{"type":{"state":"in"}},"competitors":[{"order":2,"athlete":{"shortName":"D. Four"},"linescores":[]},{"order":1,"athlete":{"shortName":"C. Three"},"linescores":[]}]}]}]}]}"""
-        val e = Sports.parseTennis(t, Sport.ATP, ms("2027-01-18T08:00:00Z"))!!
+        val e = Sports.parseTennis(t, atp, ms("2027-01-18T08:00:00Z")).first()
         assertEquals("Big Open", e.name); assertEquals("C. Three – D. Four", e.parts[0].name); assertTrue(e.live(ms("2027-01-18T08:00:00Z"))); assertEquals("6-4  7-6", e.parts[1].result)
-        assertNull(Sports.parseTennis(t, Sport.ATP, ms("2027-03-01T08:00:00Z")))
+        assertTrue(Sports.parseTennis(t, atp, ms("2027-03-01T08:00:00Z")).isEmpty())
         val g = """{"events":[{"date":"2026-12-25T17:00Z","status":{"type":{"state":"pre"}},"competitions":[{"competitors":[{"homeAway":"home","score":"0","team":{"shortDisplayName":"Knicks","displayName":"New York Knicks"}},{"homeAway":"away","score":"0","team":{"displayName":"Bulls"}}]}]}]}"""
-        val n = Sports.parseGames(g, Sport.NBA, ms("2026-12-24T17:00:00Z"))!!
-        assertEquals("Knicks – Bulls", n.name); assertEquals("", n.parts[0].result); assertEquals("Tomorrow, 18:00", n.parts[0].time(ms("2026-12-24T17:00:00Z"), zone))
+        val n = Sports.parseGames(g, Leagues.of("basketball/nba")!!, ms("2026-12-24T17:00:00Z"))!!
+        assertEquals("Knicks – Bulls", n.name); assertNull(n.games[0].score); assertEquals("Tomorrow, 18:00", n.games[0].day(ms("2026-12-24T17:00:00Z"), zone))
     }
     @Test fun news() {
         val l = Games.parseNews("""<?xml version="1.0"?><rss xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>x</title><item><title>Games &#8211; for December</title><pubDate>Tue, 22 Dec 2026 16:00:12 +0000</pubDate>

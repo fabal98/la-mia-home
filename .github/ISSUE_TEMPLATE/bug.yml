@@ -8,11 +8,11 @@ body:
     validations: { required: true }
   - type: textarea
     id: steps
-    attributes: { label: What did you press, and what happened? }
+    attributes: { label: "What did you press, and what happened?" }
     validations: { required: true }
   - type: textarea
     id: expected
-    attributes: { label: What did you expect? }
+    attributes: { label: "What did you expect?" }
   - type: input
     id: version
-    attributes: { label: Version of the app, description: "Impostazioni → Informazioni" }
+    attributes: { label: Version of the app, description: "Settings → More → About" }

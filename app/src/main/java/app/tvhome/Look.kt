@@ -11,7 +11,14 @@ import android.graphics.ColorMatrixColorFilter
  */
 object Look {
     @Volatile var light = false
-    fun load(c: Context) { light = c.getSharedPreferences("home", Context.MODE_PRIVATE).getBoolean("light", false) }
+    /** Larger lettering, for those who sit far away. */
+    @Volatile var large = false
+    fun load(c: Context) { c.getSharedPreferences("home", Context.MODE_PRIVATE).let { light = it.getBoolean("light", false); large = it.getBoolean("large_text", false) } }
+
+    /** Small texts grow by a fifth, titles less and less: they are large enough, and have to fit. */
+    fun size(sp: Float) = if (!large) sp else sp * (1.2f - .2f * ((sp - 17f) / 23f).coerceIn(0f, 1f))
+    /** How much a card with text has to grow with it. */
+    val room get() = if (large) 1.17f else 1f
 
     private val COLOURS = mapOf(
         Color.rgb(92, 224, 132) to Color.rgb(16, 128, 58), Color.rgb(255, 206, 92) to Color.rgb(146, 96, 0), Color.rgb(122, 186, 255) to Color.rgb(20, 98, 190),

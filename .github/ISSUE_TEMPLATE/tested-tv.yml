@@ -1,0 +1,35 @@
+name: It runs on my TV
+description: Tell others whether La mia Home works on your TV or streaming box
+title: "Tested on: "
+labels: [tested-tv]
+body:
+  - type: input
+    id: tv
+    attributes: { label: TV or box, placeholder: "TCL 75C89L" }
+    validations: { required: true }
+  - type: input
+    id: android
+    attributes: { label: Android version, description: "On the TV: Settings → System → About", placeholder: "14" }
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes: { label: Version of La mia Home, description: "Settings → More → About" }
+    validations: { required: true }
+  - type: dropdown
+    id: result
+    attributes: { label: "How does it run?", options: ["Everything I tried works", "Works, with small problems", "Does not work"] }
+    validations: { required: true }
+  - type: checkboxes
+    id: tried
+    attributes:
+      label: What did you try?
+      options:
+        - { label: "Home button opens La mia Home" }
+        - { label: "Consoles and HDMI inputs" }
+        - { label: "Continue watching" }
+        - { label: "Search" }
+        - { label: "Screensaver" }
+        - { label: "Sleep timer" }
+  - type: textarea
+    id: more
+    attributes: { label: "Anything else?", description: "Please check pictures for account names and private things before you add them." }

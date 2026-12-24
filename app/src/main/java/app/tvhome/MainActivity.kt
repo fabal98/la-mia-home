@@ -47,11 +47,15 @@ private val GREY = android.graphics.ColorMatrixColorFilter(android.graphics.Colo
 
 /** Set just before the page is built again in another language, to come back to the settings. */
 private var reopenSettings = -1
+/** The step of the setup to go on with after the language was changed. */
+private var reopenSetup = -1
 
 class MainActivity : Activity() {
     companion object {
         /** Opened since the app started? */
         var shown = false
+        /** The games for which there was a reminder already. */
+        private val reminded = HashSet<String>()
         private var current: java.lang.ref.WeakReference<MainActivity>? = null
         /** Builds the page anew, after settings were put back from outside. */
         fun again() { current?.get()?.takeIf { !it.isDestroyed }?.recreate() }
@@ -165,11 +169,16 @@ class MainActivity : Activity() {
         super.onCreate(state)
         current = java.lang.ref.WeakReference(this)
         Artwork.resources = resources; Artwork.solid = getSharedPreferences("home", MODE_PRIVATE).getBoolean("solid", false)
-        Lang.load(this); Look.load(this); Clock.load(this); Weather.loadUnit(this)
+        Lang.load(this); Look.load(this); Clock.load(this); Weather.loadUnit(this); Where.load(this)
+        // Used before there was a setup: nothing to ask, and the keyboard stays the one of then.
+        if (!prefs.contains("setup") && prefs.contains("asked")) prefs.edit().putBoolean("setup", true).apply { if (!prefs.contains("keyboard")) putString("keyboard", Keys.Layout.SWISS.name) }.apply()
+        val first = !prefs.contains("setup")
+        loadKeyboard()
         val root = FrameLayout(this).apply { setBackgroundColor(tone(8, 9, 12)); clipChildren = false }
         // Emulator only: "--es demo_inputs ps5,switch" invents inputs in a debug build.
         demo = intent.getStringExtra("demo_inputs").takeIf { applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }
         if (demo?.contains("offers") == true) Where.sample = """{"results":{"FR":{"flatrate":[{"provider_name":"Canal+"}],"rent":[{"provider_name":"Apple TV"},{"provider_name":"Amazon Video"}]},"JP":{"flatrate":[{"provider_name":"Netflix"}]},"IT":{"flatrate":[{"provider_name":"Netflix"},{"provider_name":"Disney Plus"}]},"DE":{"flatrate":[{"provider_name":"Netflix"}]},"PL":{"flatrate":[{"provider_name":"Netflix"}]},"AR":{"flatrate":[{"provider_name":"Netflix"}]}}}"""
+        if (first && reopenSetup < 0) tidyApps()
         inputRows = readInputs()
         tiles.addAll(activeConsoles().map { it.first } + orderedApps())
         home = buildHome()
@@ -179,11 +188,12 @@ class MainActivity : Activity() {
         filmPage = FrameLayout(this).apply { setBackgroundColor(tone(8, 9, 12)); clipChildren = false; visibility = View.GONE }
         root.addView(filmPage, FrameLayout.LayoutParams(-1, -1))
         root.addView(pages.box, FrameLayout.LayoutParams(-1, -1))
+        root.addView(setup.box, FrameLayout.LayoutParams(-1, -1))
         panel = FrameLayout(this).apply { setBackgroundColor(Color.argb(150, 0, 0, 0)); visibility = View.GONE }
         root.addView(panel, FrameLayout.LayoutParams(-1, -1))
         evening = EveningLayer(this)
         root.addView(evening, FrameLayout.LayoutParams(-1, -1))
-        cheer = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE; background = glassCard(30, solid = true); setPadding(dp(16), 0, dp(24), 0) }
+        cheer = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; clipChildren = false; clipToPadding = false; visibility = View.GONE; background = glassCard(30, solid = true); setPadding(dp(16), 0, dp(24), 0) }
         root.addView(cheer, FrameLayout.LayoutParams(-2, dp(60), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(26) })
         setContentView(root)
         window.setBackgroundDrawable(null) // the page covers it anyway
@@ -198,6 +208,7 @@ class MainActivity : Activity() {
         cards[0].view.requestFocus()
         (tiles + CONSOLES + APPS).distinct().forEach(::paintArt)
         reopenSettings.let { at -> if (at >= 0) { reopenSettings = -1; main.post { if (!isDestroyed) openSettings(at) } } }
+        if (first || reopenSetup >= 0) { setup.start(maxOf(0, reopenSetup)); reopenSetup = -1 }
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(0) { goBack() }
         }
@@ -211,6 +222,7 @@ class MainActivity : Activity() {
 
     /** The Home key leads to the first page from everywhere. */
     private fun toStart() {
+        if (setup.open) return // it can be skipped, but not lost by accident
         if (moving) endMove()
         closePanel(); pages.leave(); closeFilm(all = true)
         if (allApps.visibility == View.VISIBLE) closeAllApps()
@@ -227,13 +239,66 @@ class MainActivity : Activity() {
         refreshInstalled()
         refreshPrograms()
         try { contentResolver.registerContentObserver(WatchNext.URI, true, watchObserver) } catch (e: Exception) { }
-        if (!WatchNext.allowed(this) && !prefs.getBoolean("asked", false)) {
-            prefs.edit().putBoolean("asked", true).apply()
-            requestPermissions(arrayOf(WatchNext.PERMISSION), 1)
-        }
+        if (!setup.open) { askForPrograms(); lookForUpdate() }
         refreshMatches(); vpn.watch()
         refreshInputs(); Inputs.watch(this, inputCallback, main)
     }
+
+    private fun askForPrograms() {
+        if (WatchNext.allowed(this) || prefs.getBoolean("asked", false)) return
+        prefs.edit().putBoolean("asked", true).apply()
+        requestPermissions(arrayOf(WatchNext.PERMISSION), 1)
+    }
+
+    /** A dot on the settings says that there is a newer version. */
+    private fun lookForUpdate() {
+        railEnd.showDot(Updates.waiting(this) != null)
+        if (Updates.due(this) && !quiet.isShutdown) quiet.execute { Updates.look(this); main.post { if (!isDestroyed) railEnd.showDot(Updates.waiting(this) != null) } }
+    }
+
+    // ---------- Setup ----------
+
+    private val setup by lazy { Setup(this) }
+    internal val panelOpen get() = panel.visibility == View.VISIBLE
+
+    /** To begin with, only apps that are on this TV. If it has none of them, they all stay as ideas. */
+    private fun tidyApps() {
+        val missing = APPS.filter { installed(it) == null }
+        if (missing.size < APPS.size && demo?.contains("apps") != true) prefs.edit().putStringSet("removed", missing.map { it.name }.toSet()).apply()
+    }
+
+    internal fun setupLanguage(code: String) { Lang.choose(this, code); reopenSetup = 1; recreate() }
+    internal fun setKeyboard(l: Keys.Layout) { prefs.edit().putString("keyboard", l.name).apply(); Keys.layout = l }
+    private fun loadKeyboard() { Keys.layout = Keys.pick(prefs.getString("keyboard", "")!!, Lang.code, android.content.res.Resources.getSystem().configuration.locales[0].country) }
+
+    internal fun setupApps(): List<Setup.Choice> {
+        val (mine, rest) = allEntries()
+        val (tcl, others) = rest.partition { it.info?.activityInfo?.packageName?.startsWith(TCL) == true }
+        val here = (mine + others + tcl).mapNotNull { e -> (e.tile ?: e.info?.let { ownTile(it.activityInfo.packageName) })?.let { it to "" } }
+        val missing = APPS.filter { t -> here.none { it.first === t } }.map { it to tr("Not installed on this TV") }
+        return (here + missing).map { (t, about) ->
+            val on = { orderedApps().any { it.name == t.name } }
+            Setup.Choice(t.name, about, on = on) { setOnHome(t, !on(), silent = true) }
+        }
+    }
+
+    /** After the last step, or when it was skipped. */
+    internal fun setupDone(town: Spot?) {
+        prefs.edit().putBoolean("setup", true).apply()
+        home.visibility = View.VISIBLE
+        // Better the town of the time zone than one in another country.
+        if (!Weather.chosen(this) && town != null) setPlace(town, land = true)
+        loadKeyboard(); rebuildTiles(); select(0, animate = false); cards[0].view.requestFocus(); updateClock()
+        askForPrograms(); lookForUpdate()
+    }
+
+    /** land: films are looked for in the country of this place too, unless one was chosen. */
+    internal fun setPlace(s: Spot, land: Boolean = false) {
+        Weather.choose(this, s); weather = null; weatherAsked = 0; updateClock(); refreshOld()
+        if (land && !prefs.contains("country") && s.land in Where.COUNTRIES) prefs.edit().putString("country", s.land).apply()
+    }
+
+    internal fun swapDegrees() { prefs.edit().putBoolean("fahrenheit", !Weather.fahrenheit).apply(); Weather.loadUnit(this); updateClock(); settingRows.forEach { it.second() } }
 
     private var weatherAsked = 0L
     private var matchesAsked = 0L
@@ -241,7 +306,7 @@ class MainActivity : Activity() {
     /** Called every minute while the page is open, so nothing on it grows old. */
     private fun refreshOld() {
         val now = SystemClock.elapsedRealtime()
-        if (matchesAsked > 0 && now - matchesAsked > 30 * 60_000) refreshMatches()
+        if (matchesAsked > 0 && now - matchesAsked > (if (matches.any { closeBy(it) }) 3 else 30) * 60_000) refreshMatches()
         if ((weather == null || now - weatherAt > 30 * 60_000) && (weatherAsked == 0L || now - weatherAsked > 5 * 60_000) && !worker.isShutdown) {
             weatherAsked = now
             worker.execute {
@@ -264,9 +329,11 @@ class MainActivity : Activity() {
     override fun onBackPressed() = goBack()
 
     private fun goBack() = when {
+        cheerButton?.hasFocus() == true -> leaveCheer()
         moving -> endMove()
+        setup.open && !panelOpen -> setup.back()
         portBox.hasFocus() && panel.visibility != View.VISIBLE -> { hdmiItem.requestFocus(); Unit }
-        panel.visibility == View.VISIBLE -> closePanel()
+        panel.visibility == View.VISIBLE -> panelUp?.invoke() ?: closePanel()
         pages.open -> pages.back()
         filmPage.visibility == View.VISIBLE -> closeFilm()
         settingRows.any { it.first.hasFocus() } -> { settingGroup?.requestFocus(); Unit }
@@ -296,7 +363,7 @@ class MainActivity : Activity() {
 
     /** weight: 100 (thin) to 900 (black). */
     internal fun text(size: Float, color: Int = INK, weight: Int = 400) = TextView(this).apply {
-        textSize = size; setTextColor(color); typeface = outfit(weight); fontFeatureSettings = "'liga' 0"; includeFontPadding = false
+        textSize = Look.size(size); setTextColor(color); typeface = outfit(weight); fontFeatureSettings = "'liga' 0"; includeFontPadding = false
     }
 
     // ---------- What all pages are made of ----------
@@ -323,7 +390,7 @@ class MainActivity : Activity() {
     }
 
     /** Colours of a glass button or tile, and of what is written on it: bright when it is chosen. */
-    private fun GradientDrawable.glass(chosen: Boolean, lit: Boolean = false) { setColor(if (chosen) INK else tone(if (lit) 74 else 34, 255, 255, 255)); setStroke(dp(1), tone(if (chosen) 0 else if (lit) 92 else 38, 255, 255, 255)) }
+    internal fun GradientDrawable.glass(chosen: Boolean, lit: Boolean = false) { setColor(if (chosen) INK else tone(if (lit) 74 else 34, 255, 255, 255)); setStroke(dp(1), tone(if (chosen) 0 else if (lit) 92 else 38, 255, 255, 255)) }
 
     private fun buildHome(): View {
         val page = FrameLayout(this)
@@ -392,7 +459,7 @@ class MainActivity : Activity() {
         fun beyond() = if (matchStrip.visibility == View.VISIBLE) matchStrip else clockBox
         installButton = pill({ open(selected) }, { homeButton }, { beyond() }).apply { text = tr("Install"); visibility = View.INVISIBLE }
         liveButton = pill({ if (liveId == null) startLive() else { liveHeld = true; stopLive() } }, { homeButton }, { moreButton }).apply { text = LIVE; visibility = View.GONE }
-        moreButton = pill({ if (showsGame()) pages.sport(game) { moreButton } else tiles[selected].let { t -> if (t.isConsole) pages.console(t) { moreButton.takeIf { it.visibility == View.VISIBLE } } } },
+        moreButton = pill({ if (showsGame()) pages.match(game!!) { moreButton } else tiles[selected].let { t -> if (t.isConsole) pages.console(t) { moreButton.takeIf { it.visibility == View.VISIBLE } } } },
             { if (liveButton.visibility == View.VISIBLE) liveButton else homeButton }, { beyond() }).apply { visibility = View.GONE }
         // The padding is room for the button, which grows when it is chosen.
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(12), 0, dp(12), dp(12)) }
@@ -580,12 +647,13 @@ class MainActivity : Activity() {
     }
 
     /** Puts an app on the home screen or takes it off. False if it was the last one. */
-    private fun setOnHome(t: Tile, yes: Boolean): Boolean {
+    private fun setOnHome(t: Tile, yes: Boolean, silent: Boolean = false): Boolean {
         if (!yes && orderedApps().size <= 1) { say(tr("At least one app has to stay on Home")); return false }
         val builtIn = t in APPS
         val key = if (builtIn) "removed" else "added"
         val id = if (builtIn) t.name else t.packages.first()
         prefs.edit().putStringSet(key, if (yes != builtIn) names(key) + id else names(key) - id).apply()
+        if (silent) return true
         rebuildTiles()
         say(if (yes) tr("%s is on Home", t.name) else tr("%s is no longer on Home", t.name))
         return true
@@ -616,7 +684,7 @@ class MainActivity : Activity() {
         val match = game.takeIf { name == gameArt }
         sharpening = true
         quiet.execute {
-            val big = if (match != null) Artwork.match(Football.badge(match.homeId, true), Football.badge(match.awayId, true), Artwork.SHARP) else drawing(tile, Artwork.SHARP)
+            val big = if (match != null) gamePicture(match, Artwork.SHARP) else drawing(tile, Artwork.SHARP)
             val fine = Artwork.backdrop(big, photo = match != null && Look.light, sharp = Artwork.SHARP, turn = match == null && !Artwork.hasLight(tile)); big.recycle()
             main.post {
                 sharpening = false
@@ -755,7 +823,7 @@ class MainActivity : Activity() {
         planLive()
         if (changed || !animate) showHero(i, animate)
         if (changed && animate) slideTexts()
-        placeStrip()
+        if (game != null) showMatch() else placeStrip()
     }
 
     private fun writeTitle() {
@@ -807,7 +875,7 @@ class MainActivity : Activity() {
         if (leaving) cards[selected].view.requestFocus()
         installButton.visibility = if (t.isConsole || (ready && more)) View.GONE else if (ready) View.INVISIBLE else View.VISIBLE
         liveButton.visibility = if (t.isConsole) View.VISIBLE else View.GONE
-        moreButton.visibility = if (more) View.VISIBLE else View.GONE; moreButton.text = if (t.isConsole) tr("What is new") else tr("The match")
+        moreButton.visibility = if (more) View.VISIBLE else View.GONE; moreButton.text = if (t.isConsole) tr("What is new") else if (game?.event == true) tr("Details") else tr("The match")
         (moreButton.layoutParams as ViewGroup.MarginLayoutParams).leftMargin = if (t.isConsole || !ready) dp(10) else 0
         liveButton.text = if (liveId != null && consoleRow(t)?.id == liveId) tr("Stop") else LIVE
     }
@@ -823,7 +891,7 @@ class MainActivity : Activity() {
         val off = SleepTimer.at(this)
         dateLine.text = listOfNotNull(day, weather?.text, if (off > 0) tr("Turns off at %s", Clock.time(off)) else null).joinToString("\n")
         clock.text = Clock.half(now)?.let { half -> android.text.SpannableString("${Clock.big(now)} $half").apply { setSpan(android.text.style.RelativeSizeSpan(.32f), length - 3, length, 0) } } ?: Clock.big(now)
-        if (matches.isNotEmpty() || sports.isNotEmpty()) { syncGame(); showMatch(); refreshScore() }
+        if (matches.isNotEmpty()) { syncGame(); showMatch(); announceStarts(); refreshScore() }
     }
 
     // ---------- Apps ----------
@@ -1197,6 +1265,10 @@ class MainActivity : Activity() {
     private fun appInfo(pkg: String) = launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")), tr("Info not available"))
 
     private var panelReturn: () -> View? = { null }
+    /** Where Back leads from a panel that was opened from another one. Set after showPanel. */
+    internal var panelUp: (() -> Unit)? = null
+    /** The lines of the open panel, so that a tick can change without building it again. */
+    internal var panelButtons: List<TextView> = emptyList()
 
     /** Side panel with a few choices; back is what gets the focus when it closes. */
     internal fun showPanel(name: String, line: String, options: List<Pair<String, () -> Unit>>, start: Int = 0, body: View? = null, slide: Boolean = true, back: () -> View?) {
@@ -1218,7 +1290,7 @@ class MainActivity : Activity() {
                 column.addView(this, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(if (i == 0) 20 else 9) })
             }
         }
-        panelReturn = back; quick = emptyList()
+        panelReturn = back; panelUp = null; panelButtons = buttons; quick = emptyList()
         panel.removeAllViews()
         // Scrolls when there is more than fits.
         val sheet = ScrollView(this).apply {
@@ -1226,7 +1298,7 @@ class MainActivity : Activity() {
             background = glassCard(26, solid = true); clipToOutline = true; addView(column)
         }
         panel.addView(sheet, FrameLayout.LayoutParams(dp(372), -1, Gravity.END).apply { setMargins(0, dp(18), dp(18), dp(18)) })
-        for (v in listOf(home as ViewGroup, allApps, filmPage, pages.box)) v.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        for (v in listOf(home as ViewGroup, allApps, filmPage, pages.box, setup.box)) v.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         panel.visibility = View.VISIBLE
         buttons[start.coerceIn(buttons.indices)].requestFocus()
         // More to read than fits: starts at the top, and the arrows move the text.
@@ -1242,48 +1314,38 @@ class MainActivity : Activity() {
     internal fun closePanel() {
         if (panel.visibility != View.VISIBLE) return
         // Below a page of its own the home screen stays out of reach.
-        for (v in if (pages.open) listOf(pages.box) else listOf(home as ViewGroup, allApps, filmPage, pages.box)) v.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+        for (v in if (setup.open) listOf(setup.box) else if (pages.open) listOf(pages.box, setup.box) else listOf(home as ViewGroup, allApps, filmPage, pages.box, setup.box)) v.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         (panelReturn() ?: cards[selected].view).requestFocus()
-        panel.visibility = View.GONE; panel.removeAllViews(); quick = emptyList()
-        settingRows.forEach { it.second() }
+        panel.visibility = View.GONE; panel.removeAllViews(); quick = emptyList(); panelUp = null; panelButtons = emptyList()
+        if (followed) { followed = false; syncGame(); showMatch(); pages.changed(); refreshMatches() }
+        settingRows.forEach { it.second() }; if (setup.open) setup.refresh()
     }
 
-    // ---------- Football ----------
+    // ---------- Sport ----------
 
+    /** Everything of what is followed that comes next, is on, or has just ended. */
     internal var matches: List<Match> = emptyList()
     /** The app that goes in front on a match day. */
-    internal val matchApp get() = prefs.getString("match_app", "DAZN")!!
+    internal val matchApp get() = game?.app?.ifEmpty { null } ?: usualApp
+    internal val usualApp get() = prefs.getString("match_app", "DAZN")!!
+    /** The latest scores, by the key of the match. */
+    internal val scores = HashMap<String, Score>()
+    internal fun over(m: Match) = m.over || scores[m.key]?.live == false
 
-    internal fun chooseLeague(from: () -> View?) {
-        val now = Football.team(this)
-        showPanel(tr("Team"), now?.second ?: tr("Choose a league first"), listOfNotNull(now?.let { tr("No team") to { setTeam(null) } }) + Football.CHOICE.map { (id, name) -> name to { chooseTeam(id, name, from) } },
-            start = if (now == null) 0 else 1, back = from)
-    }
+    /** Something that does not tell its state by itself is on or about to begin. */
+    private fun closeBy(m: Match) = m.event && System.currentTimeMillis().let { it in m.start - 5 * 60_000 until m.end } && !m.over
 
-    private fun chooseTeam(league: String, name: String, from: () -> View?) {
-        showPanel(name, tr("One moment…"), listOf(tr("Cancel") to { closePanel() }), slide = false, back = from)
-        val waiting = panel.getChildAt(0)
-        lookups.execute {
-            val teams = Football.teams(league)
-            main.post {
-                if (isDestroyed || panel.getChildAt(0) !== waiting) return@post // closed in the meantime
-                if (teams.isEmpty()) { closePanel(); say(tr("The teams are not available right now")); return@post }
-                val now = Football.team(this)?.first
-                showPanel(name, tr("Choose your team"), teams.map { t -> (if (t.first == now) "${t.second}   ✓" else t.second) to { setTeam(t) } }, start = maxOf(0, teams.indexOfFirst { it.first == now }), slide = false, back = from)
-            }
-        }
-    }
+    /** After something was chosen or switched. Loads once the panel is closed. */
+    internal var followed = false
 
-    private fun setTeam(t: Pair<String, String>?) {
-        Football.choose(this, t); score = null; matches = emptyList()
-        syncGame(); showMatch(); closePanel(); refreshMatches()
-    }
+    internal val follows by lazy { Follows(this) }
+    private fun followedNow() = Following.list(this).filter { it.on }.let { l -> if (l.isEmpty()) tr("Choose") else if (l.size == 1) l[0].name else "${l.size}" }
 
     private fun chooseMatchApp(from: () -> View?) {
         val apps = orderedApps().map { it.name }
-        showPanel(tr("App for matches"), tr("In front on a match day"), apps.map { a -> (if (a == matchApp) "$a   ✓" else a) to {
+        showPanel(tr("App for sport"), tr("In front on a big day"), apps.map { a -> (if (a == usualApp) "$a   ✓" else a) to {
             prefs.edit().putString("match_app", a).apply(); game = null; syncGame(); showMatch(); closePanel()
-        } }, start = maxOf(0, apps.indexOf(matchApp)), back = from)
+        } }, start = maxOf(0, apps.indexOf(usualApp)), back = from)
     }
 
     internal fun refreshMatches() {
@@ -1292,16 +1354,22 @@ class MainActivity : Activity() {
         worker.execute {
             val now = System.currentTimeMillis()
             // Only for trying it out: a match that is on, or a real one that is over.
-            val found = when {
-                demo?.contains("live") == true -> listOf(Match(now - 63 * 60_000, true, "Bologna", "Juventus", "107", "111", "Serie A"))
-                demo?.contains("matchday") == true -> listOf(Match(now + 192 * 60_000, true, "Bologna", "Juventus", "107", "111", "Serie A"))
-                demo?.contains("final") == true -> listOf(Match(now - 130 * 60_000, true, "Fiorentina", "Bologna", "109", "107", "Serie A", "401874836"))
-                else -> emptyList()
-            } + Football.next(this)
-            val other = pages.chosenSports().mapNotNull(Sports::next)
-            val team = Football.team(this)
-            val pics = found.firstOrNull()?.let { listOf(Football.badge(it.homeId), Football.badge(it.awayId)) }
-            main.post { if (!isDestroyed && team == Football.team(this)) { matches = found; sports = other; syncGame(); showMatch(pics); refreshScore() } }
+            fun duel(ago: Int, home: String, away: String, h: String, a: String, league: String, path: String = "soccer/all", id: String = "") = Match(now - ago * 60_000L, true, home, away, h.filter(Char::isDigit), a.filter(Char::isDigit), league, id, path,
+                homeLogo = if (h.any(Char::isLetter)) "https://a.espncdn.com/i/teamlogos/$h.png" else "", awayLogo = if (a.any(Char::isLetter)) "https://a.espncdn.com/i/teamlogos/$a.png" else "")
+            val shown = demo.orEmpty(); val found = Fan.merge(listOfNotNull(
+                if ("live" in shown) duel(63, "Bologna", "Juventus", "107", "111", "Serie A") else null,
+                if ("matchday" in shown) duel(-192, "Bologna", "Juventus", "107", "111", "Serie A") else null,
+                if ("final" in shown) duel(130, "Fiorentina", "Bologna", "109", "107", "Serie A", id = "401874836") else null,
+                if ("nba" in shown) duel(40, "Lakers", "Celtics", "nba/500/lal", "nba/500/bos", "NBA", "basketball/nba") else null,
+                if ("race" in shown) Match(now + (if ("soon" in shown) 1 else 95) * 60_000, true, "", "", "", "", "Formula 1 · " + tr("Race"), "race", "racing/f1", "Monaco Grand Prix") else null,
+                if ("tennis" in shown) Match(now - 50 * 60_000, true, "", "", "", "", "Wimbledon · " + tr("Final"), "tennis", "tennis/atp", "J. Sinner – C. Alcaraz", live = true, note = "6-4  3-2") else null) + Fan.collect(this))
+            val pics = Fan.first(found, now, ::over)?.let { listOf(Football.badge(it, true), Football.badge(it, false)) }
+            main.post { if (!isDestroyed) {
+                val fresh = Fan.news(matches, found)
+                found.forEach { m -> m.score?.let { if (!it.live || m.key !in scores) scores[m.key] = it } }; scores.keys.retainAll(found.map { it.key }.toSet())
+                matches = found; syncGame(); showMatch(pics); refreshScore(); pages.arrived(); remind()
+                fresh.forEach { (m, what) -> if (what == Fan.Kindling.START) starts(m) else ends(m, null) }
+            } }
         }
     }
 
@@ -1329,87 +1397,150 @@ class MainActivity : Activity() {
         onKey(KeyEvent.KEYCODE_DPAD_DOWN) { cards[selected].view.requestFocus() }
     }
 
-    /** The score belongs to the match with this start. */
-    internal var score: Pair<Long, Score>? = null
     private var scoreAsked = false
     internal fun hidesScore() = prefs.getBoolean("hide_score", false)
+    private var minute = 0L
 
-    /** Once a minute while a match is on (the clock calls this) and the home screen is open. */
+    /** The minutes before the start at which there is a reminder, 0 for none. */
+    private val remindAt get() = prefs.getInt("remind", 0)
+    private fun remind() {
+        val now = System.currentTimeMillis()
+        for (m in Fan.soon(matches, now, remindAt, reminded)) {
+            if (cheers.size >= 4) return
+            reminded.add(m.key)
+            val t = orderedApps().firstOrNull { it.name == m.app.ifEmpty { usualApp } }?.takeIf { installed(it) != null }
+            cheer(Football.countdown(m, now).orEmpty().replaceFirstChar { it.titlecase(Lang.locale) }, m.teams, m.league, m, true, t)
+        }
+    }
+
+    private fun announceStarts() {
+        val now = System.currentTimeMillis()
+        remind()
+        if (minute > 0 && now - minute < 5 * 60_000) Fan.starting(matches, minute, now).forEach(::starts)
+        minute = now
+    }
+
+    /** Once a minute while something is on (the clock calls this) and the home screen is open. */
     private fun refreshScore() {
-        val m = matches.firstOrNull { System.currentTimeMillis() in it.start until it.start + Football.LASTS } ?: return
-        if (scoreAsked || worker.isShutdown || score?.let { it.first == m.start && !it.second.live } == true) return
+        val now = System.currentTimeMillis()
+        val on = matches.filter { !it.event && now in it.start until it.end && !over(it) }.sortedBy { !it.own }.take(6)
+        if (on.isEmpty() || scoreAsked || worker.isShutdown) return
         scoreAsked = true
         worker.execute {
-            val now = if (demo?.contains("live") == true) (if (demo?.contains("goal") == true && demoGoal++ == 0) Score(1, 1, "62'", true) else Score(1, 2, "63'", true)) else Football.score(m)
-            main.post { scoreAsked = false; if (now != null && !isDestroyed) {
-                Football.scored(score?.takeIf { it.first == m.start }?.second, now)?.let { home -> if (!hidesScore() && prefs.getBoolean("goal_alert", true)) goal(m, now, home) }
-                score = m.start to now; showMatch(); if (showsGame()) { writeTitle(); updateState() } } }
+            val found = on.mapNotNull { m -> (if (m.id.isEmpty()) demoScore(m) else Football.score(m))?.let { m to it } }
+            main.post { scoreAsked = false; if (found.isNotEmpty() && !isDestroyed) {
+                for ((m, s) in found) {
+                    val before = scores.put(m.key, s); if (!m.alert || before == null) continue
+                    if (before.live && !s.live) ends(m, s)
+                    else if (m.group.goals && !hidesScore() && prefs.getBoolean("goal_alert", true)) Football.scored(before, s)?.let { home -> cheer(tr("Goal!"), s.teams(m), s.state, m, home) }
+                }
+                syncGame(); showMatch(); if (showsGame()) { writeTitle(); updateState() }
+            } }
         }
     }
 
     private var demoGoal = 0
+    private fun demoScore(m: Match) = if (m.group == Group.BASKETBALL) Score(88, 84, tr("%s of %s", 3, 4) + "  4:12", true) else if (demo?.contains("live") != true) null
+        else if (demo?.contains("goal") == true && demoGoal++ == 0) Score(1, 1, "62'", true) else Score(1, 2, "63'", true)
+
+    private fun starts(m: Match) { if (prefs.getBoolean("start_alert", true)) cheer(tr("It starts"), m.teams, m.league, m, true) }
+    private fun ends(m: Match, s: Score?) {
+        if (prefs.getBoolean("end_alert", true)) cheer(tr("Finished"), if (hidesScore()) m.teams else s?.teams(m) ?: m.teams, if (hidesScore() || s != null) m.league else m.note.ifEmpty { m.league }, m, s == null || s.home >= s.away)
+    }
 
     /** Not an animation with a delay: those take no time at all on a TV with animations turned off. */
-    private val endCheer = Runnable { cheer.animate().alpha(0f).translationY(-dp(70).toFloat()).setDuration(300).withEndAction { cheer.visibility = View.GONE } }
-    /** A goal, for eight seconds on top of the page. */
-    private fun goal(m: Match, now: Score, home: Boolean) {
-        cheer.removeAllViews()
-        val badge = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
-        cheer.addView(badge, LinearLayout.LayoutParams(dp(34), dp(34)))
-        cheer.addView(text(17f, GREEN, 700).apply { text = tr("Goal!") }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(12) })
-        cheer.addView(text(17f, weight = 600).apply { text = now.teams(m); maxLines = 1 }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(12) })
-        cheer.addView(text(14f, tone(180, 255, 255, 255)).apply { text = now.state }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(12) })
-        if (!lookups.isShutdown) lookups.execute { val b = Football.badge(if (home) m.homeId else m.awayId); main.post { badge.setImageBitmap(b) } }
-        cheer.contentDescription = "${tr("Goal!")} ${now.teams(m)}"; cheer.animate().cancel(); cheer.visibility = View.VISIBLE; cheer.alpha = 0f; cheer.translationY = -dp(70).toFloat()
-        cheer.animate().alpha(1f).translationY(0f).setDuration(380).setInterpolator(DecelerateInterpolator()).withEndAction(null)
-        main.removeCallbacks(endCheer); main.postDelayed(endCheer, 8000)
+    private val endCheer: Runnable = Runnable { if (cheerButton?.hasFocus() == true) waitCheer() else hideCheer() }
+    private fun waitCheer() { main.postDelayed(endCheer, 5000) }
+    /** The button of a reminder, whether it was visited, and where the focus came from. */
+    private var cheerButton: View? = null
+    private var cheerSeen = false
+    private var cheerFrom: View? = null
+
+    private fun leaveCheer() {
+        val b = cheerButton ?: return
+        val to = cheerFrom?.takeIf { it.isAttachedToWindow && it.isShown }; cheerFrom = null
+        if (b.hasFocus() && to?.requestFocus() != true) cards[selected].view.requestFocus()
+        b.isFocusable = false
     }
 
-    /** What comes next in the other sports. */
-    private var sports: List<Event> = emptyList()
-    /** An event for the line above the apps: when there is no football match, or a race is on before it. Name and time. */
-    private fun headline(m: Match?): Triple<String, String, Boolean>? {
-        val now = System.currentTimeMillis(); val day = 24 * 3_600_000L
-        val race = sports.firstOrNull { it.sport == Sport.F1 }?.let { e -> e.parts.firstOrNull { !it.over && it.start + 3 * 3_600_000L > now && it.name in listOf(tr("Race"), tr("Qualifying"), "Sprint") }?.let { e to it } }
-        val soon = race != null && race.second.start - now < day && (m == null || race.second.start < m.start)
-        if (soon || (m == null && race != null)) return Triple("Formula 1", "${race!!.second.name}: ${race.second.time(now)}", race.second.live)
-        if (m != null) return null
-        val e = sports.minByOrNull { if (it.live(now)) 0 else it.start } ?: return null; val p = e.next(now)
-        return Triple(if (e.sport == Sport.ATP || e.sport == Sport.WTA) e.sport.title else e.name, if (e.sport == Sport.ATP || e.sport == Sport.WTA) e.name else p?.time(now) ?: Sports.day(e.start, now), p?.live == true)
+    /** Up goes to the button of a reminder, once; every arrow and Back lead away again. */
+    private fun cheerKey(e: KeyEvent): Boolean {
+        val b = cheerButton ?: return false
+        if (cheer.visibility != View.VISIBLE || e.action != KeyEvent.ACTION_DOWN) return false
+        if (b.hasFocus()) return (e.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT || e.keyCode == KeyEvent.KEYCODE_BACK).also { if (it) leaveCheer() }
+        if (e.keyCode != KeyEvent.KEYCODE_DPAD_UP || e.repeatCount > 0 || cheerSeen || moving || panelOpen || setup.open) return false
+        cheerFrom = currentFocus; cheerSeen = true; b.isFocusable = true
+        return b.requestFocus()
     }
+
+    private fun hideCheer() { cheerButton = null; cheer.animate().alpha(0f).translationY(-dp(70).toFloat()).setDuration(300).withEndAction { cheer.visibility = View.GONE; cheers.removeFirstOrNull(); cheers.firstOrNull()?.invoke() } }
+    /** What is on show and what waits behind it. */
+    private val cheers = ArrayList<() -> Unit>()
+
+    /** A message for eight seconds on top of the page; several come one after the other. */
+    private fun cheer(word: String, name: String, small: String, m: Match, home: Boolean, app: Tile? = null) {
+        if (cheers.size >= 4) return
+        cheers.add { showCheer(word, name, small, m, home, app) }
+        if (cheers.size == 1) cheers[0].invoke()
+    }
+
+    private fun showCheer(word: String, name: String, small: String, m: Match, home: Boolean, app: Tile?) {
+        cheer.removeAllViews(); cheerButton = null; cheerSeen = false
+        val badge = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER; if (m.event) { setImageResource(R.drawable.ic_flag); setColorFilter(INK) } }
+        cheer.addView(badge, LinearLayout.LayoutParams(dp(if (m.event) 24 else 34), dp(34)))
+        cheer.addView(text(17f, GREEN, 700).apply { text = word }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(12) })
+        cheer.addView(text(17f, weight = 600).apply { text = name; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(if (app == null) 430 else 330) }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(12) })
+        cheer.addView(text(14f, tone(180, 255, 255, 255)).apply { text = small; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(if (app == null) 230 else 130) }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(12) })
+        if (!m.event && !lookups.isShutdown) lookups.execute { val b = Football.badge(m, home); main.post { badge.setImageBitmap(b) } }
+        cheer.contentDescription = "$word $name"; cheer.animate().cancel(); cheer.visibility = View.VISIBLE; cheer.alpha = 0f; cheer.translationY = -dp(70).toFloat()
+        cheer.animate().alpha(1f).translationY(0f).setDuration(380).setInterpolator(DecelerateInterpolator()).withEndAction(null)
+        if (app != null) {
+            // Never takes the focus by itself: somebody may be about to press OK on something else. Up leads to it.
+            val b = filmButton("▲  " + tr("Open %s", app.name), small = true) { leaveCheer(); main.removeCallbacks(endCheer); endCheer.run(); open(app) }
+            b.isFocusable = false; b.gravity = Gravity.CENTER; cheerButton = b
+            cheer.addView(b, LinearLayout.LayoutParams(-2, dp(38)).apply { leftMargin = dp(16) })
+        }
+        cheer.setPadding(dp(16), 0, dp(if (app == null) 24 else 12), 0)
+        main.removeCallbacks(endCheer); main.postDelayed(endCheer, if (app == null) 8000 else 20_000)
+    }
+
     private var stripShown = false
 
+    /** The match whose badges are in the line above the apps. */
+    private var stripFor = ""
+
     internal fun showMatch(pics: List<Bitmap?>? = null) {
-        val m = if (prefs.getBoolean("matches", true)) matches.firstOrNull { it.start + Football.LASTS > System.currentTimeMillis() } else null
-        val other = if (prefs.getBoolean("matches", true)) headline(m) else null
-        stripShown = m != null || other != null
-        for (at in listOf(0, 2)) matchStrip.getChildAt(at).visibility = if (other != null) View.GONE else View.VISIBLE
-        if (other != null) {
-            (matchStrip.getChildAt(1) as TextView).text = other.first
-            (matchStrip.getChildAt(3) as TextView).apply { text = if (other.third) "●  ${other.second}" else other.second; setTextColor(if (other.third) GREEN else tone(200, 255, 255, 255)) }
-            matchStrip.contentDescription = "${other.first}, ${other.second}"
-            if (pics != null) for ((n, at) in listOf(0 to 0, 1 to 2)) (matchStrip.getChildAt(at) as ImageView).setImageBitmap(pics[n])
-            return placeStrip()
-        }
+        val now = System.currentTimeMillis()
+        // While one thing is the big picture, the line tells what else is on today.
+        val big = game?.key?.takeIf { showsGame() }
+        val m = if (!prefs.getBoolean("matches", true)) null else if (big == null) Fan.first(matches, now, ::over)
+            else Fan.first(matches.filter { it.key != big && !over(it) && (it.start <= now || isToday(it.start)) }, now, ::over)
+        stripShown = m != null
         if (m == null) {
             if (matchStrip.hasFocus()) cards[selected].view.requestFocus()
             matchStrip.visibility = View.GONE
             return
         }
-        if (pics != null) for ((n, at) in listOf(0 to 0, 1 to 2)) (matchStrip.getChildAt(at) as ImageView).setImageBitmap(pics[n])
-        val result = score?.takeIf { it.first == m.start && !hidesScore() }?.second
-        val teams = result?.teams(m) ?: m.teams
+        val badges = listOf(matchStrip.getChildAt(0) as ImageView, matchStrip.getChildAt(2) as ImageView)
+        if (pics != null) { stripFor = m.key; badges.zip(pics).forEach { (v, b) -> v.setImageBitmap(b) } }
+        else if (stripFor != m.key && !lookups.isShutdown) {
+            stripFor = m.key; badges.forEach { it.setImageDrawable(null) }
+            lookups.execute { val l = listOf(Football.badge(m, true), Football.badge(m, false)); main.post { if (!isDestroyed && stripFor == m.key) badges.zip(l).forEach { (v, b) -> v.setImageBitmap(b) } } }
+        }
+        badges.forEach { it.visibility = if (m.event) View.GONE else View.VISIBLE }
+        val result = result(m); val teams = result?.teams(m) ?: m.teams; val more = Fan.more(matches.filter { it.key != big }, m, now, ::over)
         (matchStrip.getChildAt(1) as TextView).text = teams
-        val day = result?.state ?: m.day(System.currentTimeMillis())
-        val live = result?.live ?: (day == tr("In progress"))
-        (matchStrip.getChildAt(3) as TextView).apply { text = if (live) "●  $day" else day; setTextColor(if (live) tone(92, 224, 132) else tone(200, 255, 255, 255)) }
+        val live = result?.live ?: Fan.playing(m, now, ::over)
+        val day = listOf(result?.state ?: if (live) tr("Live") else m.day(now), if (m.event && !hidesScore()) m.note else "").filter { it.isNotEmpty() }.joinToString("  ")
+        (matchStrip.getChildAt(3) as TextView).apply { text = (if (live) "●  $day" else day) + if (more > 0) "    " + tr("+%s today", more) else ""; setTextColor(if (live) tone(92, 224, 132) else tone(200, 255, 255, 255)) }
         matchStrip.contentDescription = "$teams, $day"
         placeStrip()
     }
 
-    /** Hidden while the match itself is the big picture. */
+    private fun isToday(at: Long) = java.time.Instant.ofEpochMilli(at).atZone(java.time.ZoneId.systemDefault()).toLocalDate() == java.time.LocalDate.now()
+
     private fun placeStrip() {
-        val show = stripShown && !showsGame()
+        val show = stripShown
         if (!show && matchStrip.hasFocus()) cards[selected].view.requestFocus()
         matchStrip.visibility = if (show) View.VISIBLE else View.GONE
     }
@@ -1488,24 +1619,26 @@ class MainActivity : Activity() {
     /** Today's match, null on other days or when switched off. */
     private var game: Match? = null
     private var touched = false
-    private val gameArt get() = game?.let { "match ${it.homeId} ${it.awayId}" }.orEmpty()
+    private val gameArt get() = game?.let { if (it.event) "match ${it.group}" else "match ${it.homeId} ${it.awayId} ${it.path}" }.orEmpty()
     private fun showsGame(i: Int = selected) = game != null && watching < 0 && tiles.getOrNull(i)?.name == matchApp
-    private fun result(m: Match) = score?.takeIf { it.first == m.start && !hidesScore() }?.second
+    internal fun result(m: Match) = scores[m.key].takeIf { !hidesScore() }
+    private fun gamePicture(m: Match, k: Float = 1f) = if (m.event) Artwork.bigDay(m.group, k) else Artwork.match(Football.badge(m, true, true), Football.badge(m, false, true), k)
 
     private fun gameLine(m: Match): List<String> {
         val now = System.currentTimeMillis(); val r = result(m)
         return if (r != null) listOf(if (r.live) "●  ${r.state}" else r.state, m.teams)
-            else listOfNotNull(m.day(now), m.league, Football.countdown(m, now))
+            else if (Fan.playing(m, now, ::over)) listOfNotNull("●  " + tr("Live"), m.league, m.note.takeIf { it.isNotEmpty() && !hidesScore() })
+            else listOfNotNull(m.day(now), m.league, if (over(m)) m.note.takeIf { it.isNotEmpty() && !hidesScore() } else Football.countdown(m, now))
     }
 
     /** Called every minute, as the day begins and ends without anyone touching the TV. */
     private fun syncGame() {
         if (moving) return
-        val m = if (prefs.getBoolean("matches", true) && prefs.getBoolean("match_day", true)) Football.today(matches, System.currentTimeMillis()) else null
-        if (m?.start == game?.start) { if (showsGame()) { writeTitle(); updateState() }; return }
+        val m = if (prefs.getBoolean("matches", true) && prefs.getBoolean("match_day", true)) Fan.today(matches, System.currentTimeMillis(), over = ::over) else null
+        if (m?.key == game?.key && m?.app == game?.app) { game = m; if (showsGame()) { writeTitle(); updateState() }; return }
         game = m
         if (m != null && gameArt !in art && !lookups.isShutdown) { val name = gameArt; lookups.execute {
-            val picture = Artwork.backdrop(Artwork.match(Football.badge(m.homeId, true), Football.badge(m.awayId, true)), photo = Look.light)
+            val picture = Artwork.backdrop(gamePicture(m), photo = Look.light)
             main.post { if (!isDestroyed) { art[name] = picture; if (showsGame()) showHero(selected, animate = true) } }
         } }
         val hadFocus = cards.any { it.view.hasFocus() }
@@ -1714,7 +1847,11 @@ class MainActivity : Activity() {
             val mine = inGroup; val sheet = scroll; val at = groups.size
             val bg = GradientDrawable().apply { cornerRadius = dp(14).toFloat() }
             val image = ImageView(this).apply { setImageResource(icon) }
-            val title = text(16f, weight = 500).apply { text = name }
+            val title = text(16f, weight = 500).apply {
+                text = name; maxLines = 1
+                // Long names, in larger lettering or another language, get a little smaller instead of a second line.
+                val wide = paint.measureText(name); val room = dp(158); if (wide > room) setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, textSize * room / wide)
+            }
             val view = LinearLayout(this).apply {
                 gravity = Gravity.CENTER_VERTICAL; isFocusable = true; isClickable = true; background = bg; setPadding(dp(16), 0, dp(14), 0); contentDescription = name
                 addView(image, LinearLayout.LayoutParams(dp(21), dp(21))); addView(title, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(14) })
@@ -1748,35 +1885,44 @@ class MainActivity : Activity() {
         fun toggle(key: String, usual: Boolean = true, then: () -> Unit) { prefs.edit().putBoolean(key, !prefs.getBoolean(key, usual)).apply(); then(); settingRows.forEach { it.second() } }
         fun switch(icon: Int, name: String, about: String, key: String, usual: Boolean = true, then: () -> Unit) = line(icon, name, about, on = { prefs.getBoolean(key, usual) }) { toggle(key, usual, then) }
 
-        group(R.drawable.ic_tv, "TV") {
-            line(R.drawable.ic_settings, tr("TV settings"), tr("Picture, sound, Wi-Fi, account"), { tr("Open") }) { launch(Intent(Settings.ACTION_SETTINGS), tr("Settings not available")) }
-            line(R.drawable.ic_timer, tr("Sleep timer"), tr("Puts the TV in standby by itself"), {
-                SleepTimer.at(this).let { if (it > 0) tr("At %s", Clock.time(it)) else tr("Off") }
-            }) { v -> openTimer { v } }
-            line(R.drawable.ic_shield, "VPN", tr("The app you use for it"), { if (prefs.getString("vpn_app", "") == VpnApps.NONE) tr("None") else vpnApp()?.second ?: tr("Choose") }) { v -> chooseVpn { v } }
+        // What is wanted often comes first; the other groups unfold with "More".
+        group(R.drawable.ic_home, tr("Most used")) {
+            Updates.waiting(this)?.let { v -> line(R.drawable.ic_home, tr("New version"), tr("How to get it"), { v }) { from -> showUpdate(v) { from } } }
             line(R.drawable.ic_home, tr("Always open La mia Home"), tr("With the Home button and when the TV starts"), on = { AutoHome.on(this) }) { v -> autoHome { v } }
             line(R.drawable.ic_tv, tr("Go to Google TV"), tr("The original home screen"), { tr("Open") }) {
                 AutoHome.guest = true
                 launch(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(AutoHome.GOOGLE_TV), tr("Google TV not available"))
             }
-        }
-        group(R.drawable.ic_timer, tr("Time and weather")) {
-            line(R.drawable.ic_timer, tr("Time format"), tr("On the home screen, the screensaver and for matches"), { if (Clock.twelve) "8:45 PM" else "20:45" }) { v ->
-                val now = Clock.chosen(this); val all = listOf<Pair<Boolean?, String>>(null to tr("Same as the TV"), false to tr("24 hours") + "  ·  20:45", true to "AM / PM  ·  8:45 PM")
-                showPanel(tr("Time format"), "", all.map { (value, name) -> name + (if (value == now) "   ✓" else "") to { Clock.choose(this, value); updateClock(); showMatch(); closePanel() } }, start = all.indexOfFirst { it.first == now }) { v }
-            }
+            line(R.drawable.ic_apps, tr("Choose apps"), tr("Hold OK on an app to add or remove it"), { tr("Open") }) { forgetSettings(); openAllApps() }
             line(R.drawable.ic_landscape, tr("Place"), tr("For the weather and the light in the screensaver"), { Weather.spot(this).name }) { v -> choosePlace { v } }
-            line(R.drawable.ic_landscape, tr("Temperature"), tr("Celsius or Fahrenheit"), { if (Weather.fahrenheit) "°F" else "°C" }) { prefs.edit().putBoolean("fahrenheit", !Weather.fahrenheit).apply(); Weather.loadUnit(this); updateClock(); settingRows.forEach { it.second() } }
+            line(R.drawable.ic_ball, tr("My sport"), tr("Teams, leagues, drivers and players you follow"), { followedNow() }) { v -> follows.open { v } }
+            line(R.drawable.ic_timer, tr("Sleep timer"), tr("Puts the TV in standby by itself"), {
+                SleepTimer.at(this).let { if (it > 0) tr("At %s", Clock.time(it)) else tr("Off") }
+            }) { v -> openTimer { v } }
+            line(R.drawable.ic_settings, tr("TV settings"), tr("Picture, sound, Wi-Fi, account"), { tr("Open") }) { launch(Intent(Settings.ACTION_SETTINGS), tr("Settings not available")) }
         }
-        group(R.drawable.ic_apps, tr("Appearance")) {
+        group(R.drawable.ic_settings, tr("General")) {
             line(R.drawable.ic_settings, tr("Language"), tr("Texts, dates and film descriptions"), { Lang.NAMES[Lang.code].orEmpty() }) { v ->
                 val now = Lang.chosen(this)
                 val all = listOf("" to tr("Same as the TV")) + Lang.NAMES.toList()
                 showPanel(tr("Language"), "", all.map { (code, name) -> (if (code == now) "$name   ✓" else name) to { closePanel(); if (code != now) { Lang.choose(this, code); reopenSettings = 1; recreate() } } }, start = all.indexOfFirst { it.first == now }) { v }
             }
-            line(R.drawable.ic_apps, tr("Choose apps"), tr("Hold OK on an app to add or remove it"), { tr("Open") }) { forgetSettings(); openAllApps() }
-            line(R.drawable.ic_moon, tr("Light look"), tr("A bright page instead of the dark one"), on = { Look.light }) { prefs.edit().putBoolean("light", !Look.light).apply(); reopenSettings = 1; recreate() }
-            line(R.drawable.ic_apps, tr("3D pictures"), tr("Off: flat drawings behind the apps"), on = { Artwork.solid }) { prefs.edit().putBoolean("solid", !Artwork.solid).apply(); reopenSettings = 1; recreate() }
+            line(R.drawable.ic_search, tr("Keyboard"), tr("The order of the letters in the search."), { Keys.layout.title }) { v ->
+                val all = Keys.Layout.values().toList()
+                showPanel(tr("Keyboard"), "", all.map { l -> l.title + (if (l == Keys.layout) "   ✓" else "") to { setKeyboard(l); closePanel() } }, start = all.indexOf(Keys.layout)) { v }
+            }
+            line(R.drawable.ic_timer, tr("Time format"), tr("On the home screen, the screensaver and for matches"), { if (Clock.twelve) "8:45 PM" else "20:45" }) { v ->
+                val now = Clock.chosen(this); val all = listOf<Pair<Boolean?, String>>(null to tr("Same as the TV"), false to tr("24 hours") + "  ·  20:45", true to "AM / PM  ·  8:45 PM")
+                showPanel(tr("Time format"), "", all.map { (value, name) -> name + (if (value == now) "   ✓" else "") to { Clock.choose(this, value); updateClock(); showMatch(); closePanel() } }, start = all.indexOfFirst { it.first == now }) { v }
+            }
+            line(R.drawable.ic_landscape, tr("Temperature"), tr("Celsius or Fahrenheit"), { if (Weather.fahrenheit) "°F" else "°C" }) { swapDegrees() }
+            line(R.drawable.ic_shield, "VPN", tr("The app you use for it"), { if (prefs.getString("vpn_app", "") == VpnApps.NONE) tr("None") else vpnApp()?.second ?: tr("Choose") }) { v -> chooseVpn { v } }
+            line(R.drawable.ic_home, tr("Setup"), tr("Go through the questions of the first start again"), { tr("Open") }) { closeAllApps(); setup.start() }
+        }
+        group(R.drawable.ic_apps, tr("Appearance")) {
+            line(R.drawable.ic_moon, tr("Light look"), tr("A bright page instead of the dark one"), on = { Look.light }) { prefs.edit().putBoolean("light", !Look.light).apply(); reopenSettings = 2; recreate() }
+            line(R.drawable.ic_search, tr("Bigger text"), tr("Easier to read from far away"), on = { Look.large }) { prefs.edit().putBoolean("large_text", !Look.large).apply(); reopenSettings = 2; recreate() }
+            line(R.drawable.ic_apps, tr("3D pictures"), tr("Off: flat drawings behind the apps"), on = { Artwork.solid }) { prefs.edit().putBoolean("solid", !Artwork.solid).apply(); reopenSettings = 2; recreate() }
             switch(R.drawable.ic_landscape, tr("Animated background"), tr("The picture behind the apps moves gently"), "animated", false) { planDrift() }
             if (!Look.light) switch(R.drawable.ic_landscape, tr("Dark tiles"), tr("For logos on white, like Netflix and YouTube"), "dark_tiles") { synchronized(darkPictures) { darkPictures.clear() }; tiles.indices.forEach(::bind) }
             switch(R.drawable.ic_moon, tr("Evening light"), tr("Warmer, darker colours from %s to %s", Clock.hour(20), Clock.hour(7)), "evening") { updateClock() }
@@ -1793,6 +1939,7 @@ class MainActivity : Activity() {
             choose(R.drawable.ic_timer, tr("New picture after"), tr("How long each picture stays"), Saver.MINUTES, { Saver.minutes(this) }, { if (it == 1) tr("1 minute") else tr("%s minutes", it) }) { prefs.edit().putInt("saver_minutes", it).apply() }
             choose(R.drawable.ic_timer, tr("Clock"), tr("Size and place of the clock"), ClockStyle.values().toList(), { Saver.style(this) }, Saver::styleName) { Saver.set(this, "saver_clock", it.name) }
             switch(R.drawable.ic_landscape, tr("Weather for the next days"), tr("Below the clock"), "saver_forecast") { }
+            switch(R.drawable.ic_ball, "Sport", tr("The next game or the live score, by the clock"), "saver_sport", false) { }
         }
         group(R.drawable.ic_gamepad, tr("Consoles and HDMI")) {
             allPorts().forEach { r ->
@@ -1806,6 +1953,7 @@ class MainActivity : Activity() {
         }
         group(R.drawable.ic_search, tr("Films and series")) {
             switch(R.drawable.ic_tv, tr("New episodes"), tr("A mark on the series you are watching"), "episodes") { markEpisodes() }
+            line(R.drawable.ic_search, tr("Your TMDB key"), tr("For film pages, large pictures and where to watch"), { if (Where.hasOwnKey) tr("Yours") else if (Where.hasKey) tr("Built in") else tr("Add") }) { v -> chooseKey { v } }
             line(R.drawable.ic_search, tr("Country"), if (Where.ready) tr("To know where films and series are") else tr("Still needs the free TMDB key"), { Where.countryName(country()) }) { v ->
                 val all = Where.COUNTRIES.sortedBy(Where::countryName)
                 showPanel(tr("Country"), tr("To know where films and series are"), all.map { c -> "${Where.flag(c)}  ${Where.countryName(c)}" + (if (c == country()) "   ✓" else "") to { prefs.edit().putString("country", c).apply(); closePanel() } },
@@ -1813,23 +1961,44 @@ class MainActivity : Activity() {
             }
         }
         group(R.drawable.ic_ball, "Sport") {
-            line(R.drawable.ic_ball, tr("Team"), tr("Matches, badges and scores of one team"), { Football.team(this)?.second ?: tr("Choose") }) { v -> chooseLeague { v } }
-            switch(R.drawable.ic_ball, tr("Next match"), tr("Shown above the apps"), "matches") { syncGame(); showMatch() }
-            switch(R.drawable.ic_ball, tr("Match day"), tr("Home in black and white, a countdown and your app in front"), "match_day") { syncGame(); showMatch() }
-            line(R.drawable.ic_apps, tr("App for matches"), tr("In front on a match day"), { matchApp }) { v -> chooseMatchApp { v } }
-            line(R.drawable.ic_ball, tr("Live score"), tr("Turn it off if you watch the match later"), on = { !hidesScore() }) { toggle("hide_score", false) { showMatch(); select(selected, animate = false) } }
-            switch(R.drawable.ic_ball, tr("Goal alert"), tr("A short message while the home screen is open"), "goal_alert") { }
-            line(R.drawable.ic_ball, tr("Other sports"), "Formula 1, " + tr("tennis") + ", NBA, NFL, NHL", { pages.chosenSports().size.let { if (it == 0) tr("Choose") else "$it" } }) { v -> pages.chooseSports("") { v } }
-            line(R.drawable.ic_ball, tr("Sport page"), tr("The next match, the table and your other sports"), { tr("Open") }) { v -> pages.sport { v } }
+            line(R.drawable.ic_ball, tr("My sport"), tr("Teams, leagues, drivers and players you follow"), { followedNow() }) { v -> follows.open { v } }
+            line(R.drawable.ic_ball, tr("Sport page"), tr("Today, what comes next, results and tables"), { tr("Open") }) { v -> pages.sport { v } }
+            switch(R.drawable.ic_apps, tr("Calendar"), tr("A button on the sport page: the next seven days"), "calendar") { }
+            switch(R.drawable.ic_ball, tr("On the home screen"), tr("What is on or comes next, above the apps"), "matches") { syncGame(); showMatch() }
+            switch(R.drawable.ic_ball, tr("Big days"), tr("Home in black and white, a countdown and your app in front"), "match_day") { syncGame(); showMatch() }
+            line(R.drawable.ic_apps, tr("App for sport"), tr("In front on a big day"), { usualApp }) { v -> chooseMatchApp { v } }
+            line(R.drawable.ic_ball, tr("Scores and results"), tr("Turn it off if you watch later"), on = { !hidesScore() }) { toggle("hide_score", false) { showMatch(); select(selected, animate = false) } }
+            line(R.drawable.ic_bell, tr("Reminder"), tr("Before the start, with a button for the app"), { if (remindAt == 0) tr("Off") else tr("%s min before", remindAt) }) { v ->
+                val all = listOf(0, 5, 15, 30, 60)
+                showPanel(tr("Reminder"), tr("Before the start, with a button for the app"), all.map { n -> (if (n == 0) tr("Off") else tr("%s min before", n)) + (if (n == remindAt) "   ✓" else "") to { prefs.edit().putInt("remind", n).apply(); closePanel(); remind() } }, start = maxOf(0, all.indexOf(remindAt))) { v }
+            }
+            switch(R.drawable.ic_ball, tr("Alert: it starts"), tr("A short message while the home screen is open"), "start_alert") { }
+            switch(R.drawable.ic_ball, tr("Alert: goal"), tr("Football and ice hockey"), "goal_alert") { }
+            switch(R.drawable.ic_ball, tr("Alert: result"), tr("When a game, a race or a match is over"), "end_alert") { }
         }
         group(R.drawable.ic_settings, tr("About")) {
             line(R.drawable.ic_settings, tr("Data sources"), tr("Who provides films, matches and weather"), { tr("Open") }) { v ->
                 showPanel(tr("Data sources"), "", listOf(tr("Close") to { closePanel() }), body = text(14f, tone(210, 255, 255, 255)).apply { setLineSpacing(dp(4).toFloat(), 1f)
                     text = tr("Films and series: Cinemeta, Wikidata, TMDB. Where to watch: JustWatch.\nThis product uses the TMDB API but is not endorsed or certified by TMDB.\n\nSport: ESPN\nConsoles: PlayStation.Blog, Wikidata, Nintendo of Europe\nWeather: Open-Meteo.com") }) { v }
             }
+            switch(R.drawable.ic_home, tr("Look for new versions"), tr("Once a day, at GitHub. Nothing is installed by itself."), "updates") { railEnd.showDot(Updates.waiting(this) != null); lookForUpdate() }
             line(R.drawable.ic_home, "La mia Home", tr("Version installed on this TV"), { BuildConfig.VERSION_NAME }) { }
         }
-        settingRows = rows; settingGroups = groups
+        // "More" stands below the first group and makes room for the others.
+        val more = LinearLayout(this).apply {
+            val bg = GradientDrawable().apply { cornerRadius = dp(14).toFloat() }; val title = text(16f, weight = 500).apply { text = tr("More") + "  ▾" }
+            fun paint(f: Boolean) { bg.setColor(if (f) INK else Color.TRANSPARENT); title.setTextColor(if (f) tone(16, 17, 22) else tone(175, 255, 255, 255)) }
+            gravity = Gravity.CENTER_VERTICAL; isFocusable = true; isClickable = true; background = bg; setPadding(dp(51), 0, dp(14), 0); contentDescription = tr("More")
+            addView(title); paint(false); setOnFocusChangeListener { _, f -> paint(f) }
+        }
+        fun unfold() { groups.forEach { it.visibility = View.VISIBLE }; more.visibility = View.GONE }
+        names.addView(more, 1, LinearLayout.LayoutParams(-1, dp(45)))
+        more.setOnClickListener { unfold(); groups[1].requestFocus() }
+        more.onKey(KeyEvent.KEYCODE_DPAD_RIGHT) { more.performClick() }; more.onKey(KeyEvent.KEYCODE_DPAD_LEFT) { }; more.onKey(KeyEvent.KEYCODE_DPAD_DOWN) { more.performClick() }
+        more.onKey(KeyEvent.KEYCODE_DPAD_UP) { groups[0].requestFocus() }
+        groups[0].onKey(KeyEvent.KEYCODE_DPAD_DOWN) { (if (more.visibility == View.VISIBLE) more else groups[1]).requestFocus() }
+        if (at > 0) unfold() else groups.drop(1).forEach { it.visibility = View.GONE }
+        settingRows = rows; settingGroups = groups + more
 
         val page = FrameLayout(this)
         page.addView(text(40f, weight = 600).apply { text = tr("Settings") }, FrameLayout.LayoutParams(-2, -2).apply { leftMargin = dp(104); topMargin = dp(34) })
@@ -1881,10 +2050,42 @@ class MainActivity : Activity() {
             tr("Leave it on") to { closePanel() },
             tr("Turn off") to { AutoHome.off(); closePanel(); main.postDelayed({ settingRows.forEach { it.second() } }, 600) },
         ), back = from)
-        showPanel(tr("Always open La mia Home"), tr("On the next screen scroll to the bottom, open \u201CLa mia Home\u201D and turn it on. Google TV stays on the TV and you can go back from here."), listOf(
+        showPanel(tr("Always open La mia Home"), tr("On the next screen scroll to the bottom, open \u201CLa mia Home\u201D and turn it on. Google TV stays on the TV and you can go back from here.") + "\n\n" + tr("Android will warn you that an app with this permission could see what you type. This one cannot: it does not ask for the content of the screen and only notices when Google TV opens."), listOf(
             tr("Continue") to { closePanel(); launch(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), tr("Screen not available")) },
             tr("Cancel") to { closePanel() },
         ), back = from)
+    }
+
+    private fun showUpdate(version: String, from: () -> View?) = showPanel(tr("New version"), tr("Version %s is ready. You find it at %s. Install it the way you installed this one; your settings stay.", version, "github.com/${Updates.PROJECT}"), listOf(tr("Close") to { closePanel() }), back = from)
+
+    /** Asks for the user's own free key for TMDB, tries it out and keeps it on the TV. */
+    private fun chooseKey(from: () -> View?) {
+        val typing = keyboard()
+        val bg = GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(tone(34, 255, 255, 255)) }
+        val field = EditText(this).apply {
+            textSize = Look.size(15f); setTextColor(INK); setHintTextColor(tone(120, 255, 255, 255)); hint = tr("Key"); isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; typeface = outfit; imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+            background = bg; setPadding(dp(18), 0, dp(18), 0)
+            setOnFocusChangeListener { _, f -> bg.setStroke(dp(2), if (f) INK else Color.TRANSPARENT) }
+        }
+        fun use(k: String) { Where.setKey(this, k); popular = emptyList(); popularAt = 0; closePanel() }
+        fun answer(line: String) = showPanel(tr("Your TMDB key"), line, listOf(tr("Try again") to { chooseKey(from) }, tr("Cancel") to { closePanel() }), slide = false, back = from)
+        fun save() {
+            val k = field.text.toString().trim(); if (k.isEmpty()) { field.requestFocus(); return }
+            typing.hideSoftInputFromWindow(field.windowToken, 0)
+            if (!Where.looksLikeKey(k)) return answer(tr("This does not look like a key. It has 32 characters, or is a long text without spaces."))
+            showPanel(tr("Your TMDB key"), tr("One moment…"), listOf(tr("Cancel") to { closePanel() }), slide = false, back = from)
+            val waiting = panel.getChildAt(0)
+            lookups.execute { val ok = Where.works(k); main.post {
+                if (isDestroyed || panel.getChildAt(0) !== waiting) return@post // closed in the meantime
+                when (ok) { true -> { use(k); say(tr("The key works")) }; false -> answer(tr("TMDB does not accept this key.")); null -> answer(tr("No connection to the internet")) }
+            } }
+        }
+        field.setOnEditorActionListener { _, _, _ -> save(); true }
+        field.setOnClickListener { typing.showSoftInput(field, 0) }
+        showPanel(tr("Your TMDB key"), tr("It is free: make an account at themoviedb.org, then Settings, API. Easiest to enter with the keyboard of the Google TV app on your phone. It stays on this TV and is only sent to TMDB."),
+            listOfNotNull(tr("Save") to ::save, if (Where.hasOwnKey) tr("Remove the key") to { use("") } else null, tr("Cancel") to { closePanel() }), body = field.apply { minimumHeight = dp(54); minHeight = dp(54) }, back = from)
+        field.requestFocus()
     }
 
     // ---------- Sleep timer ----------
@@ -1927,11 +2128,11 @@ class MainActivity : Activity() {
     // ---------- Place of the weather ----------
 
     /** Asks for the name of a city with the TV's own keyboard, then which of the places with that name it is. */
-    private fun choosePlace(words: String = "", from: () -> View?) {
+    internal fun choosePlace(words: String = "", from: () -> View?) {
         val typing = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
         val bg = GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(tone(34, 255, 255, 255)) }
         val field = EditText(this).apply {
-            textSize = 17f; typeface = outfit; setTextColor(INK); setHintTextColor(tone(120, 255, 255, 255)); hint = tr("Name of the city"); setText(words); setSelection(length()); isSingleLine = true
+            textSize = Look.size(17f); typeface = outfit; setTextColor(INK); setHintTextColor(tone(120, 255, 255, 255)); hint = tr("Name of the city"); setText(words); setSelection(length()); isSingleLine = true
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS; imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
             background = bg; setPadding(dp(18), 0, dp(18), 0)
             setOnFocusChangeListener { _, f -> bg.setStroke(dp(2), if (f) INK else Color.TRANSPARENT) }
@@ -1945,7 +2146,7 @@ class MainActivity : Activity() {
                 if (isDestroyed || panel.getChildAt(0) !== waiting) return@post // closed in the meantime
                 val again = tr("Search again") to { choosePlace(name, from) }
                 showPanel(tr("Place"), if (found == null) tr("No connection to the internet") else if (found.isEmpty()) tr("No place with this name") else tr("Which one is it?"), found.orEmpty().map { s ->
-                    listOf(s.name, s.region).filter(String::isNotEmpty).joinToString("  ·  ") to { Weather.choose(this, s); weather = null; weatherAsked = 0; updateClock(); refreshOld(); closePanel() }
+                    listOf(s.name, s.region).filter(String::isNotEmpty).joinToString("  ·  ") to { setPlace(s, land = setup.open); closePanel() }
                 } + again, slide = false, back = from)
             } }
         }
@@ -1968,7 +2169,7 @@ class MainActivity : Activity() {
 
     private fun startMove() {
         if (tiles[selected].isConsole) return say(tr("A console that is on always stays first"))
-        if (game != null && tiles[selected].name == matchApp) return say(tr("There is a match today: %s stays in front", matchApp))
+        if (game != null && tiles[selected].name == matchApp) return say(tr("%s stays in front today, because of sport", matchApp))
         moving = true
         hint.text = tr("Move with ◀ ▶, then press OK")
         outline(cards[selected], true)
@@ -1998,6 +2199,7 @@ class MainActivity : Activity() {
     override fun dispatchKeyEvent(e: KeyEvent): Boolean {
         touched = true; lastKey = SystemClock.elapsedRealtime()
         if (quick.isNotEmpty() && e.keyCode in listOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE)) main.postDelayed({ quick.forEach { it() } }, 120)
+        if (cheerKey(e)) return true
         if (typed(e)) return true
         if (moving && e.action == KeyEvent.ACTION_DOWN) when (e.keyCode) {
             KeyEvent.KEYCODE_DPAD_LEFT -> { moveBy(-1); return true }
@@ -2264,7 +2466,7 @@ class MainActivity : Activity() {
             }, w = 124, h = 46) { c, r ->
                 if (r != FORGET) c.view.setOnLongClickListener { prefs.edit().putString("recent", (recent() - r).joinToString("\n")).apply(); toKeys(); show(""); true }
                 c.view.contentDescription = r; c.face.setColor(tone(30, 32, 40)); outline(c, false); c.glow.setColorFilter(Color.rgb(150, 160, 200))
-                c.word.apply { setTextColor(INK); textSize = 14f; ellipsize = TextUtils.TruncateAt.END; setPadding(dp(10), 0, dp(10), 0); text = r }
+                c.word.apply { setTextColor(INK); textSize = Look.size(14f); ellipsize = TextUtils.TruncateAt.END; setPadding(dp(10), 0, dp(10), 0); text = r }
             }
             section("App", entries.filter { Search.matches(it.name, words) }, { openEntry(it) }) { c, e -> bindEntry(c, e) }
             section(WATCH_LABEL, programs.indices.filter { Search.matches(programs[it].title, words) }, { resume(it) }, { programs[it].title }) { c, i ->
@@ -2277,7 +2479,7 @@ class MainActivity : Activity() {
                 c.view.contentDescription = f.title; c.face.setColor(tone(30, 32, 40)); outline(c, false)
                 c.glow.setColorFilter(Color.rgb(150, 160, 200)); c.logo.setImageBitmap(posters.get(f.id))
                 // Its name stands in for a missing poster.
-                c.word.apply { setTextColor(INK); textSize = 14f; maxLines = 4; setPadding(dp(10), 0, dp(10), 0); text = if (posters.get(f.id) != null) "" else f.title }
+                c.word.apply { setTextColor(INK); textSize = Look.size(14f); maxLines = 4; setPadding(dp(10), 0, dp(10), 0); text = if (posters.get(f.id) != null) "" else f.title }
                 if (posters.get(f.id) == null && !lookups.isShutdown) lookups.execute {
                     val b = WatchNext.poster(this, f.poster)
                     main.post { if (b != null) { posters.put(f.id, b); c.logo.setImageBitmap(b); c.word.text = "" } }
@@ -2649,7 +2851,7 @@ class MainActivity : Activity() {
                     d.similar.forEach { x ->
                         val c = newCard(FILM_W, FILM_H, click = { filmTrail.add(f); openFilm(x) }) { v -> scroll.post { if (v.hasFocus()) scroll.smoothScrollTo(0, sheet.height) } } // not when it only passes by
                         c.view.contentDescription = x.title; c.face.setColor(tone(30, 32, 40)); outline(c, false); c.glow.setColorFilter(Color.rgb(150, 160, 200)); c.logo.setImageBitmap(posters.get(x.id))
-                        c.word.apply { setTextColor(INK); textSize = 14f; maxLines = 4; setPadding(dp(10), 0, dp(10), 0); text = if (posters.get(x.id) != null) "" else x.title }
+                        c.word.apply { setTextColor(INK); textSize = Look.size(14f); maxLines = 4; setPadding(dp(10), 0, dp(10), 0); text = if (posters.get(x.id) != null) "" else x.title }
                         if (posters.get(x.id) == null) ask({ WatchNext.poster(this, x.poster) }) { b -> if (b != null) { posters.put(x.id, b); c.logo.setImageBitmap(b); c.word.text = "" } }
                         line.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false
                             addView(c.cell, LinearLayout.LayoutParams(-1, dp(FILM_H)))

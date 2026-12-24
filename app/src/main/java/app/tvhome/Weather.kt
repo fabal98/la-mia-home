@@ -47,7 +47,7 @@ class Now(val degrees: Int, val code: Int, val cover: Int, private val forecast:
 }
 
 /** A place on the map; region tells apart places of the same name. */
-data class Spot(val name: String, val latitude: Double, val longitude: Double, val region: String = "")
+data class Spot(val name: String, val latitude: Double, val longitude: Double, val region: String = "", val land: String = "", val zone: String = "")
 
 /** Current weather from open-meteo.com (free, no account). Only the city's position is sent. */
 object Weather {
@@ -61,6 +61,7 @@ object Weather {
     /** The place chosen on the TV, else the one the app was built with. */
     fun spot(c: Context): Spot = store(c).let { s -> val name = s.getString("place", null); val la = s.getString("latitude", null)?.toDoubleOrNull(); val lo = s.getString("longitude", null)?.toDoubleOrNull()
         if (name != null && la != null && lo != null) Spot(name, la, lo) else Spot(BuildConfig.PLACE, BuildConfig.LATITUDE, BuildConfig.LONGITUDE) }
+    fun chosen(c: Context) = store(c).contains("place")
     fun choose(c: Context, s: Spot) = store(c).edit().putString("place", s.name).putString("latitude", s.latitude.toString()).putString("longitude", s.longitude.toString()).remove("at").apply()
 
     /** Temperatures are kept in Celsius and only written differently. */
@@ -70,8 +71,13 @@ object Weather {
 
     fun parseSpots(json: String): List<Spot> {
         val l = JSONObject(json).optJSONArray("results") ?: return emptyList()
-        return (0 until l.length()).map(l::getJSONObject).map { Spot(it.getString("name"), it.getDouble("latitude"), it.getDouble("longitude"), listOf(it.optString("admin1"), it.optString("country")).filter(String::isNotEmpty).distinct().joinToString(", ")) }
+        return (0 until l.length()).map(l::getJSONObject).map { Spot(it.getString("name"), it.getDouble("latitude"), it.getDouble("longitude"), listOf(it.optString("admin1"), it.optString("country")).filter(String::isNotEmpty).distinct().joinToString(", "), it.optString("country_code"), it.optString("timezone")) }
     }
+
+    /** The town a time zone is named after: "America/New_York" is New York. */
+    fun townOf(zone: String) = if ("/" !in zone || zone.startsWith("Etc/")) null else zone.substringAfterLast("/").replace('_', ' ')
+    /** Blocking. Where the TV may stand, from its time zone alone. */
+    fun town(zone: String = java.util.TimeZone.getDefault().id): Spot? = townOf(zone)?.let(::find)?.firstOrNull { it.zone == zone }
 
     /** Blocking. Places with this name; null when offline. */
     fun find(words: String): List<Spot>? = try {

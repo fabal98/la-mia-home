@@ -33,7 +33,7 @@ Get the app as it is running on an emulator first. Then, for each wish: change i
 | Another language | a new file like `German.kt`, `Lang.kt`, `res/values-…/strings.xml` |
 | Screensaver | `Painted.kt` for the painted landscapes, `Photos.kt` for photos, `Landscape.kt` and `tools/pictures/places.metal` for the 3D ones |
 | Town, country, team | `local.properties` |
-| Sport and console pages | `Pages.kt`, with `MatchInfo.kt`, `Sports.kt` and `Games.kt` |
+| Sport and console pages | `Pages.kt`, with `Follow.kt`, `Sports.kt`, `MatchInfo.kt` and `Games.kt` |
 | New page or setting | `MainActivity.kt` |
 
 Someone who wants a home screen of their own, not this one, should also get their own name, icon and `applicationId`, so that both can be installed next to each other.

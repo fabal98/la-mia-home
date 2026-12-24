@@ -445,9 +445,46 @@ object Artwork {
             glow(FX - 330, -60f, 520f, Color.WHITE, 70); glow(FX + 380, -60f, 520f, Color.WHITE, 70)
             listOf(home to 740f, away to 932f).forEach { (badge, x) -> if (badge != null) {
                 val k = 164f / maxOf(badge.width, badge.height); val w = badge.width * k / 2; val h = badge.height * k / 2
-                drawCircle(x, FY, 100f, paint { color = alpha(Color.BLACK, 150); maskFilter = blur(34f) })
+                // The badges for a bright page are dark ones.
+                drawCircle(x, FY, if (Look.light) 112f else 100f, paint { color = if (Look.light) alpha(Color.WHITE, 235) else alpha(Color.BLACK, 150); maskFilter = blur(34f) })
                 drawBitmap(badge, null, RectF(x - w, FY - h, x + w, FY + h), Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG))
             } }
+        }
+        grain(b, Random(7))
+    }
+
+    /** The day of a race, a final or a fight: black and white like a match day, with a sign of the sport instead of badges. */
+    fun bigDay(group: Group, k: Float = 1f): Bitmap = page(k).also { b ->
+        val night = Color.rgb(9, 10, 12); val bright = Color.rgb(196, 199, 206)
+        Canvas(b).apply {
+            scale(k, k); drawColor(night)
+            save(); rotate(if (group == Group.MOTOR) -9f else 14f, FX, FY)
+            if (group == Group.MOTOR) {
+                // A chequered flag that moves a little in the wind.
+                val w = 74f; val h = 58f
+                for (x in -9..10) for (y in -8..9) if ((x + y) % 2 == 0) {
+                    fun wave(i: Int) = 20f * sin(i * .62f)
+                    val left = FX + x * w; val top = FY + y * h
+                    drawPath(polygon(PointF(left, top + wave(x)), PointF(left + w, top + wave(x + 1)), PointF(left + w, top + h + wave(x + 1)), PointF(left, top + h + wave(x))), paint { color = mix(bright, night, (.18f + .16f * sin(x * .62f + 1f)).coerceIn(0f, 1f)) })
+                }
+            } else for (i in -5..6) drawRect(FX + i * 124f, -400f, FX + i * 124f + 62f, 1200f, paint { color = bright })
+            restore()
+            drawRect(0f, 0f, W.toFloat(), H.toFloat(), paint { shader = RadialGradient(FX, FY, 760f, intArrayOf(alpha(night, if (group == Group.MOTOR) 70 else 150), alpha(night, if (group == Group.MOTOR) 150 else 196), night), floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP) })
+            glow(FX - 330, -60f, 520f, Color.WHITE, 70); glow(FX + 380, -60f, 520f, Color.WHITE, 70)
+            if (group == Group.MOTOR) return@apply
+            drawCircle(FX, FY, 124f, paint { color = alpha(Color.BLACK, 170); maskFilter = blur(40f) })
+            fun line(w: Float) = paint { style = Paint.Style.STROKE; strokeWidth = w; strokeCap = Paint.Cap.ROUND; strokeJoin = Paint.Join.ROUND; color = Color.WHITE }
+            when (group) {
+                Group.TENNIS -> {
+                    drawCircle(FX, FY, 92f, paint { shader = RadialGradient(FX - 30, FY - 34, 150f, Color.rgb(244, 245, 248), Color.rgb(140, 143, 152), Shader.TileMode.CLAMP) })
+                    save(); clipPath(circle(FX, FY, 92f)); for (side in listOf(-1f, 1f)) drawCircle(FX + side * 128, FY + side * 18, 88f, line(7f).apply { color = Color.rgb(60, 62, 70) }); restore()
+                }
+                Group.GOLF -> {
+                    drawPath(polygon(PointF(FX - 22, FY - 104), PointF(FX + 82, FY - 68), PointF(FX - 22, FY - 32)), paint { color = Color.WHITE }); drawLine(FX - 22, FY - 104, FX - 22, FY + 92, line(8f))
+                    drawOval(RectF(FX - 82, FY + 78, FX + 38, FY + 106), line(5f).apply { color = alpha(Color.WHITE, 150) })
+                }
+                else -> for ((r, w) in listOf(104f to 9f, 82f to 3f)) drawPath(polygon(*Array(8) { i -> val t = Math.PI * (2 * i + 1) / 8; PointF(FX + r * Math.cos(t).toFloat(), FY + r * Math.sin(t).toFloat()) }), line(w))
+            }
         }
         grain(b, Random(7))
     }

@@ -1,0 +1,10 @@
+# Tested TVs
+
+La mia Home should run on Google TV and Android TV 8 or later. This list says where somebody has really tried it.
+
+| TV or box | System | Version | Result | Tried by |
+| --- | --- | --- | --- | --- |
+| TCL 75C89L | Google TV | 0.11 | Works. Not tried yet: a live match, voice search, trailers, the VPN button and the sleep timer | [fabal98](https://github.com/fabal98) |
+| Android TV emulator | Android TV 14 | 0.12 | Works. It has no HDMI inputs, so consoles could not be tried | [fabal98](https://github.com/fabal98) |
+
+**Yours is not here?** [Tell us how it runs](https://github.com/fabal98/la-mia-home/issues/new?template=tested-tv.yml). It takes a minute, and "does not work" helps just as much.

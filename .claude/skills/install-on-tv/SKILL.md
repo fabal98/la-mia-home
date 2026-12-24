@@ -19,7 +19,7 @@ Ask these together, not one by one:
 - Which town, for the weather? Which country, for the streaming services?
 - A football team, or none?
 
-Write the answers to `local.properties` (see the README). Look up the coordinates yourself. The team can also be chosen on the TV later.
+Write the answers to `local.properties` (see the README). Look up the coordinates yourself. Everything else in sport (more teams, leagues, drivers, players) is chosen on the TV.
 
 For film pages and "where to watch", a free TMDB key is needed. Create an empty `tmdb-key.txt`, explain where to get the key, and let the person paste it **into the file**. The app works without it.
 
@@ -64,7 +64,7 @@ adb exec-out screencap -p > screenshots/first.png
 
 Explain each one and let the person decide:
 
-- **Home button opens it:** in the app, Settings → TV → Always open La mia Home. They grant an accessibility permission, which is only used to notice that Google TV's home screen has opened. If Android calls it a restricted setting, they must allow that on the app's page first.
+- **Home button opens it:** in the app, Settings → Most used → Always open La mia Home. They grant an accessibility permission, which is only used to notice that Google TV's home screen has opened. If Android calls it a restricted setting, they must allow that on the app's page first.
 - **Continue watching:** needs the permission to read TV listings. The app asks for it.
 - **Screensaver:** save the present one first with `adb shell settings get secure screensaver_components`.
 - **Sleep timer:** needs device admin. It must be withdrawn before the app can be uninstalled.

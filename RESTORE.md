@@ -4,18 +4,18 @@ La mia Home is a normal app that lies on top of Google TV. Google TV's own home 
 
 ## Just for a moment
 
-In La mia Home: **Settings → TV → Go to Google TV**. The next press of the Home button may bring La mia Home back.
+In La mia Home: **Settings → Most used → Go to Google TV**. The next press of the Home button may bring La mia Home back.
 
 ## Google TV as your home screen again
 
-In La mia Home: **Settings → TV → Always open La mia Home**, and turn it off. From now on the Home button opens Google TV. La mia Home stays installed as an app.
+In La mia Home: **Settings → Most used → Always open La mia Home**, and turn it off. From now on the Home button opens Google TV. La mia Home stays installed as an app.
 
 If you cannot reach that page, use the settings of the TV: **System → Accessibility → La mia Home → off**. On some TVs the menu has a slightly different name.
 
 ## Everything as it was, with the remote only
 
-1. In La mia Home, turn off **Settings → TV → Always open La mia Home**.
-2. If you used the sleep timer: **Settings → TV → Sleep timer → Withdraw the permission**. Without this step Android refuses to uninstall the app.
+1. In La mia Home, turn off **Settings → Most used → Always open La mia Home**.
+2. If you used the sleep timer: **Settings → Most used → Sleep timer → Withdraw the permission**. Without this step Android refuses to uninstall the app.
 3. If La mia Home is your screensaver, choose another one in the settings of the TV (often **System → Ambient mode** or **Screensaver**).
 4. In the settings of the TV: **Apps → See all apps → La mia Home → Uninstall**.
 

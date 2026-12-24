@@ -36,15 +36,31 @@ data class Links(val netflix: String? = null, val crunchyroll: String? = null) {
 }
 
 /**
- * Which service has a title: from TMDB, whose data on this comes from JustWatch. It needs a free key of one's own (see tmdb-key.txt).
+ * Which service has a title: from TMDB, whose data on this comes from JustWatch. It needs a free key of one's own, typed in under Settings or built in with tmdb-key.txt.
  * The pages inside the apps come from Wikidata and need none. Only the number of the film is sent.
  */
 object Where {
     val COUNTRIES = listOf("AT", "AU", "BE", "BR", "CA", "CH", "DE", "DK", "ES", "FI", "FR", "GB", "IE", "IT", "LU", "MX", "NL", "NO", "NZ", "PL", "PT", "SE", "US")
     /** Emulator only: an invented answer. */
     var sample: String? = null
-    val hasKey get() = BuildConfig.TMDB_KEY.isNotEmpty()
-    val ready get() = BuildConfig.TMDB_KEY.isNotEmpty() || sample != null
+    /** Typed in on the TV. It has a store of its own, which no backup reads. */
+    @Volatile private var own = ""
+    private val key get() = own.ifEmpty { BuildConfig.TMDB_KEY }
+    val hasKey get() = key.isNotEmpty()
+    val hasOwnKey get() = own.isNotEmpty()
+    val ready get() = hasKey || sample != null
+    private fun store(c: android.content.Context) = c.getSharedPreferences("keys", android.content.Context.MODE_PRIVATE)
+    fun load(c: android.content.Context) { own = store(c).getString("tmdb", "")!! }
+    /** Empty takes it away again. */
+    fun setKey(c: android.content.Context, k: String) { own = k; store(c).edit().putString("tmdb", k).apply(); synchronized(offers) { offers.clear() } }
+    fun looksLikeKey(k: String) = Regex("[A-Za-z0-9._-]{20,400}").matches(k)
+    /** Blocking. Whether TMDB takes this key; null when it cannot be asked. */
+    fun works(k: String): Boolean? = try {
+        val con = URL("https://api.themoviedb.org/3/configuration" + if (long(k)) "" else "?api_key=$k").openConnection() as HttpURLConnection
+        con.connectTimeout = 8000; con.readTimeout = 10000; if (long(k)) con.setRequestProperty("Authorization", "Bearer $k")
+        try { when (con.responseCode) { 200 -> true; 401 -> false; else -> null } } finally { con.disconnect() }
+    } catch (e: Exception) { null }
+    private fun long(k: String) = k.length > 40
     private val offers = HashMap<String, Offer>()
     private val links = HashMap<String, Links>()
     /** Named first, as they are close by or have large catalogues. */
@@ -107,7 +123,7 @@ object Where {
 
     /** TMDB gives out short keys, which go into the address, and long ones, which go into a header. */
     fun tmdb(path: String, more: String): String {
-        val key = BuildConfig.TMDB_KEY; val long = key.length > 40
+        val key = key; val long = long(key)
         return get("https://api.themoviedb.org/3/$path?" + listOf(more, if (long) "" else "api_key=$key").filter { it.isNotEmpty() }.joinToString("&"), if (long) key else null)
     }
 
