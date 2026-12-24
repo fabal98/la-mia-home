@@ -42,7 +42,7 @@ internal class Setup(private val a: MainActivity) {
             Choice(tr("Another place"), tr("Type the name of a town"), { if (Weather.chosen(a) && Weather.spot(a).name != guess?.name) Weather.spot(a).name else "" }) { val before = Weather.spot(a); a.choosePlace { if (Weather.spot(a) != before) next else focused() } },
             Choice(tr("Temperature"), tr("Celsius or Fahrenheit"), { if (Weather.fahrenheit) "°F" else "°C" }) { a.swapDegrees() }))
         2 -> Keys.Layout.values().toList().let { all -> Step(tr("Keyboard"), tr("The order of the letters in the search."), all.indexOf(Keys.layout),
-            all.map { l -> Choice(l.title, l.rows[0].take(10).uppercase().toList().joinToString(" "), { if (l == Keys.layout) "✓" else "" }) { a.setKeyboard(l); go(3) } }) }
+            all.map { l -> Choice(l.title, l.rows[0].take(6).uppercase().toList().joinToString(" ") + " \u2026" + l.special.let { if (it.isEmpty()) "" else "    $it" }, { if (l == Keys.layout) "✓" else "" }) { a.setKeyboard(l); go(3) } }) }
         3 -> Step(tr("Your apps"), tr("Turn on what should be on the home screen. You can move the apps later by holding OK."), choices = a.setupApps())
         else -> Step(tr("Your sport"), tr("Follow as many teams, leagues, drivers and players as you like. You see what comes next, scores and results. No sport? Just finish."), choices = Group.values().map { g ->
             Choice(g.title, "", { Following.list(a).filter { Leagues.of(it.league)?.group == g }.let { l -> if (l.size == 1) l[0].name else if (l.isEmpty()) "" else "${l.size}" } }) { a.follows.group(g, null) { focused() } } })
@@ -68,13 +68,13 @@ internal class Setup(private val a: MainActivity) {
         clear(); at = n; val s = step(n); line = maxOf(0, s.start)
         val left = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         left.addView(a.text(14f, tone(170, 255, 255, 255), 500).apply { text = "${n + 1} / $STEPS" })
-        left.addView(a.text(38f, weight = 600).apply { text = s.title; maxLines = 2 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
+        left.addView(a.text(40f, weight = 600).apply { text = s.title; maxLines = 2 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         left.addView(a.text(16f, tone(205, 255, 255, 255)).apply { text = s.about; setLineSpacing(dp(4).toFloat(), 1f) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
         next = button(if (n == STEPS - 1) tr("Finish") else tr("Continue")) { go(at + 1) }
-        skip = button(tr("Skip the setup")) { finish() }
+        skip = button(tr("Skip the setup"), quiet = true) { a.showPanel(tr("Skip the setup?"), tr("You find the questions again in the settings, under General."), listOf(tr("Go on with the questions") to { a.closePanel() }, tr("Skip the setup") to { a.closePanel(); finish() })) { next } }
         left.addView(next, LinearLayout.LayoutParams(dp(250), dp(54)).apply { topMargin = dp(30) })
-        if (n < STEPS - 1) left.addView(skip, LinearLayout.LayoutParams(dp(250), dp(54)).apply { topMargin = dp(9) })
-        val note = a.text(13f, tone(160, 255, 255, 255)).apply { text = tr("You can change all of this later in the settings.") }
+        if (n < STEPS - 1) left.addView(skip, LinearLayout.LayoutParams(dp(250), dp(44)).apply { topMargin = dp(26) })
+        val note = a.text(14f, tone(160, 255, 255, 255)).apply { text = tr("You can change all of this later in the settings.") }
 
         val column = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(48), 0, dp(48)) }
         val scroll = ScrollView(a).apply { isVerticalScrollBarEnabled = false; isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(dp(40)); overScrollMode = View.OVER_SCROLL_NEVER; isFocusable = false; addView(column) }
@@ -89,27 +89,28 @@ internal class Setup(private val a: MainActivity) {
         box.addView(note, FrameLayout.LayoutParams(dp(350), -2, Gravity.BOTTOM).apply { leftMargin = dp(64); bottomMargin = dp(30) })
         box.addView(scroll, FrameLayout.LayoutParams(-1, -1).apply { leftMargin = dp(478); rightMargin = dp(48) })
         for (v in listOf(left, scroll)) { v.alpha = 0f; v.animate().alpha(1f).setDuration(220).setInterpolator(DecelerateInterpolator()) }
-        (views.getOrNull(line) ?: next).requestFocus()
+        // "Continue" has the focus, so that OK alone leads through; the choices are one step to the right.
+        next.requestFocus()
     }
 
     private fun View.onKeys(up: () -> Unit = { }, down: () -> Unit = { }, left: () -> Unit = { }, right: () -> Unit = { }) = with(a) {
         onKey(KeyEvent.KEYCODE_DPAD_UP, up); onKey(KeyEvent.KEYCODE_DPAD_DOWN, down); onKey(KeyEvent.KEYCODE_DPAD_LEFT, left); onKey(KeyEvent.KEYCODE_DPAD_RIGHT, right)
     }
 
-    private fun button(name: String, click: () -> Unit): View {
+    private fun button(name: String, quiet: Boolean = false, click: () -> Unit): View {
         val bg = GradientDrawable().apply { cornerRadius = dp(16).toFloat() }
-        return a.text(16f, weight = 500).apply {
-            fun paint(f: Boolean) { with(a) { bg.glass(f) }; setTextColor(if (f) tone(16, 17, 22) else INK) }
-            text = name; gravity = Gravity.CENTER_VERTICAL; background = bg; isFocusable = true; isClickable = true; setPadding(dp(20), 0, dp(20), 0); paint(false)
+        return a.text(if (quiet) 14f else 16f, weight = 500).apply {
+            fun paint(f: Boolean) { if (quiet && !f) { bg.setColor(Color.TRANSPARENT); bg.setStroke(0, 0) } else with(a) { bg.glass(f) }; setTextColor(if (f) tone(16, 17, 22) else if (quiet) tone(190, 255, 255, 255) else INK) }
+            text = name; maxLines = 1; with(a) { fit(dp(210)) }; gravity = Gravity.CENTER_VERTICAL; background = bg; isFocusable = true; isClickable = true; setPadding(dp(20), 0, dp(20), 0); paint(false)
             setOnFocusChangeListener { _, f -> paint(f) }; setOnClickListener { click() }
         }
     }
 
     private fun row(c: Choice, i: Int, scroll: ScrollView): Pair<View, () -> Unit> {
         val bg = GradientDrawable().apply { cornerRadius = dp(16).toFloat() }
-        val title = a.text(16.5f, weight = 500).apply { text = c.name; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
-        val small = a.text(12.5f).apply { text = c.about; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; if (c.about.isEmpty()) visibility = View.GONE }
-        val state = a.text(15f, weight = 500).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(150) }
+        val title = a.text(16f, weight = 500).apply { text = c.name; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        val small = a.text(14f).apply { text = c.about; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; if (c.about.isEmpty()) visibility = View.GONE }
+        val state = a.text(16f, weight = 500).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(150) }
         val track = GradientDrawable().apply { cornerRadius = dp(12).toFloat() }
         val knob = View(a).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) } }
         val switch = FrameLayout(a).apply { background = track; addView(knob, FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER_VERTICAL).apply { leftMargin = dp(3) }) }

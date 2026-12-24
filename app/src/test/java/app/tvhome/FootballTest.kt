@@ -33,6 +33,6 @@ class FootballTest {
         assertEquals(m, Fan.today(listOf(m), at("2027-01-03T21:00:00Z"), z))
         assertNull(Fan.today(listOf(m), at("2027-01-03T22:46:00Z"), z))
         assertEquals("tra 3 h 12 min", Football.countdown(m, m.start - 192 * 60_000)); assertEquals("tra 2 h", Football.countdown(m, m.start - 120 * 60_000))
-        assertEquals("tra 1 min", Football.countdown(m, m.start - 5_000)); assertNull(Football.countdown(m, m.start))
+        assertEquals("tra 1 min", Football.countdown(m, m.start - 5_000)); assertNull(Football.countdown(m, m.start)); assertNull(Football.countdown(m, m.start - 48 * 3_600_000L))
     }
 }

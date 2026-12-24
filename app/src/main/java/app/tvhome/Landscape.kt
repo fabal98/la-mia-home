@@ -7,7 +7,7 @@ import kotlin.math.*
 import kotlin.random.Random
 
 /** The clock stands higher where the mountains are taller, so that they only cover its feet; the land may also lie a little lower. */
-enum class Place(val file: String, val clock: Float, val lower: Float, val shore: Float?) { LAKE("lake", 318f, 0f, 486f), FOREST("forest", 262f, 50f, null), SEA("sea", 306f, 0f, 452f), NORTH("north", 256f, 34f, 520f) }
+enum class Place(val file: String, val clock: Float, val lower: Float, val shore: Float?) { LAKE("lake", 284f, 0f, 486f), FOREST("forest", 262f, 50f, null), SEA("sea", 306f, 0f, 452f), NORTH("north", 256f, 34f, 520f) }
 
 /**
  * One landscape for the screensaver in the light of the given height of the sun. The pictures were computed in 3D

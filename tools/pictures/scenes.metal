@@ -120,7 +120,7 @@ constant float3 A=float3(.018,.045,.36),A2=float3(.008,.13,.26),SL=float3(.3,.45
 float shield2(float2 p){ float x=abs(p.x); float up=p.y-(1.12-.26*smoothstep(0.,1.1,x)); float side=x-1.08; float2 c=float2(x+.95,p.y-.15); float low=length(c)-2.03; float d=p.y>.15?max(up,side):max(low,-1e3); return d; }
 float2 map(float3 p){ float best=1e9; int id=0; float3 q=turn(p,float3(.05,.12,.1),float3(-.08,.46,.03));
   { float d=shield2(q.xy*.92)/.92; PUT(ext(d,q.z,.30,.16)*.8,0) }
-  { float3 v=q-float3(0,.05,.42); float d=min(seg(v.xy,float2(-.46,.02),float2(-.12,-.34)),seg(v.xy,float2(-.12,-.34),float2(.52,.42))); PUT(ext(d-.125,v.z,.11,.08),1) }
+  { float3 v=q-float3(0,.05,.42); float d=min(length(v.xy-float2(0,.16))-.27,seg(v.xy,float2(0,.1),float2(0,-.40))-.125); PUT(ext(d,v.z,.11,.08),1) }
   { float3 w=turn(p,float3(.05,.0,.1),float3(1.25,.25,0)); PUT(length(float2(length(w.xy)-2.15,w.z))-.022,3) w=turn(p,float3(.05,.0,.1),float3(1.1,-.75,.4)); PUT(length(float2(length(w.xy)-2.3,w.z))-.016,2) }
   return beads(p,best,id,2); }
 #endif

@@ -75,6 +75,9 @@ object Following {
         Follow(it.optString("league"), it.optString("id"), it.optString("name"), it.optBoolean("on", true), it.optBoolean("home", true), it.optBoolean("day", true), it.optBoolean("alert", true), it.optString("app"))
     }.distinctBy { it.league to it.id } } catch (e: Exception) { emptyList() }
 
+    /** The numbers of those that are followed in this competition. The same number is somebody else in another sport. */
+    fun within(all: List<Follow>, path: String): Set<String> = all.filter { f -> !f.whole && (f.league == path || f.league.startsWith("soccer/") && path.startsWith("soccer/") || Leagues.of(f.league)?.also.orEmpty().contains(path)) }.map { it.id }.toSet()
+
     /** From the versions that knew one football team and six sports. */
     fun before(team: Pair<String, String>?, sports: String): List<Follow> {
         val old = mapOf("F1" to "racing/f1", "ATP" to "tennis/atp", "WTA" to "tennis/wta", "NBA" to "basketball/nba", "NFL" to "football/nfl", "NHL" to "hockey/nhl")

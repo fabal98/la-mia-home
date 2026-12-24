@@ -61,11 +61,15 @@ object Artwork {
     }
 
     /** Fine bright points and a few clear rings. */
+    /** Where the clock, the date and the weather stand: nothing small floats behind them. */
+    private fun clockCorner(x: Float, y: Float) = x > 975f && y < 235f
     private fun Canvas.dust(rnd: Random, n: Int, c: Int, x0: Float = 590f, x1: Float = 1250f, y0: Float = 40f, y1: Float = 440f) = repeat(n) { i ->
         val x = x0 + rnd.nextFloat() * (x1 - x0); val y = y0 + rnd.nextFloat() * (y1 - y0); val tint = mix(c, Color.WHITE, .3f + rnd.nextFloat() * .6f)
-        if (i % 6 == 5) { val r = 4f + rnd.nextFloat() * 6
+        val size = rnd.nextFloat(); val shine = rnd.nextInt(140)
+        if (clockCorner(x, y)) return@repeat
+        if (i % 6 == 5) { val r = 4f + size * 6
             drawCircle(x, y, r, paint { color = alpha(tint, 40) }); drawCircle(x, y, r, paint { style = Paint.Style.STROKE; strokeWidth = 1.2f; color = alpha(tint, 150) })
-        } else drawCircle(x, y, .9f + rnd.nextFloat() * 1.9f, paint { color = alpha(tint, 110 + rnd.nextInt(140)) })
+        } else drawCircle(x, y, .9f + size * 1.9f, paint { color = alpha(tint, 110 + shine) })
     }
 
     /** A star with four long points. */
@@ -166,6 +170,21 @@ object Artwork {
             glow(400f, -10f, 330f, mix(c, Color.BLACK, .25f), 150)
             glow(60f, 290f, 240f, mix(c, Color.rgb(40, 60, 150), .5f), 46)
         }
+    }
+
+    /** The same light in the colours of two teams, one on each side. */
+    fun ambient(home: Int, away: Int): Bitmap = Bitmap.createBitmap(480, 270, Bitmap.Config.ARGB_8888).also { b ->
+        Canvas(b).apply {
+            drawColor(Color.rgb(8, 9, 12))
+            glow(10f, 40f, 330f, mix(home, Color.BLACK, .1f), 215)
+            glow(450f, 20f, 340f, mix(away, Color.BLACK, .1f), 225)
+        }
+    }
+
+    /** The colour of a sport, behind its pages. */
+    fun tint(g: Group) = when (g) {
+        Group.FOOTBALL -> Color.rgb(70, 110, 96); Group.MOTOR -> Color.rgb(190, 44, 40); Group.TENNIS -> Color.rgb(140, 160, 52); Group.BASKETBALL -> Color.rgb(204, 98, 40); Group.GRIDIRON -> Color.rgb(136, 88, 58)
+        Group.HOCKEY -> Color.rgb(60, 130, 190); Group.BASEBALL -> Color.rgb(64, 84, 170); Group.RUGBY -> Color.rgb(44, 130, 84); Group.AUSSIE -> Color.rgb(200, 150, 48); Group.GOLF -> Color.rgb(66, 140, 74); Group.FIGHT -> Color.rgb(168, 40, 50)
     }
 
     /** The strongest colour in an app's icon or banner. */
@@ -296,15 +315,17 @@ object Artwork {
                 hills(470f, Color.rgb(34, 9, 22), 0f, 14f, 24f, 18f, 30f, 22f, 26f, 18f, 30f, 20f, 10f, 0f)
                 repeat(34) {
                     val q = 3.5f + rnd.nextFloat() * 7
-                    c.save(); c.translate(600f + rnd.nextFloat() * 640, 40f + rnd.nextFloat() * 380); c.rotate(rnd.nextFloat() * 360)
+                    val px = 600f + rnd.nextFloat() * 640; val py = 40f + rnd.nextFloat() * 380; val turn = rnd.nextFloat() * 360
+                    if (clockCorner(px, py)) return@repeat
+                    c.save(); c.translate(px, py); c.rotate(turn)
                     c.drawPath(Path().apply { moveTo(-q, 0f); cubicTo(-q * .3f, -q * .8f, q * .7f, -q * .6f, q, -q * .12f); lineTo(q * .72f, 0f); lineTo(q, q * .12f); cubicTo(q * .7f, q * .6f, -q * .3f, q * .8f, -q, 0f); close() },
                         paint { shader = LinearGradient(-q, -q, q, q, Color.rgb(255, 226, 232), Color.rgb(248, 140, 168), Shader.TileMode.CLAMP) }); c.restore()
                 }
             }
             Scene.STARRY -> {
                 light(Color.rgb(50, 80, 235), 150)
-                repeat(190) { c.drawCircle(430f + rnd.nextFloat() * 850, rnd.nextFloat() * 460, .5f + rnd.nextFloat() * rnd.nextFloat() * 1.9f, paint { color = alpha(Color.WHITE, 70 + rnd.nextInt(180)) }) }
-                repeat(9) { c.drawPath(star(620f + rnd.nextFloat() * 620, 40f + rnd.nextFloat() * 380, 6f + rnd.nextFloat() * 9), paint { color = alpha(Color.WHITE, 220) }) }
+                repeat(190) { val sx = 430f + rnd.nextFloat() * 850; val sy = rnd.nextFloat() * 460; val r = .5f + rnd.nextFloat() * rnd.nextFloat() * 1.9f; val shine = 70 + rnd.nextInt(180); if (!clockCorner(sx, sy)) c.drawCircle(sx, sy, r, paint { color = alpha(Color.WHITE, shine) }) }
+                repeat(9) { val sx = 620f + rnd.nextFloat() * 620; val sy = 40f + rnd.nextFloat() * 380; val r = 6f + rnd.nextFloat() * 9; if (!clockCorner(sx, sy)) c.drawPath(star(sx, sy, r), paint { color = alpha(Color.WHITE, 220) }) }
                 // The path of a shooting star: many fine lines that come together at its head.
                 val ox = FX - 30; val oy = FY + 88
                 for (i in 0 until 9) { val r = 246f - i * 4.4f; val k = 1 - i / 9f
@@ -397,7 +418,8 @@ object Artwork {
                     cubicTo(x - 82, y - 102, x - 42, y - 112, x, y - 142); close()
                 }
                 c.glass(shield, a, 2f)
-                c.glass(tube(Path().apply { moveTo(x - 45, y + 2); lineTo(x - 12, y + 36); lineTo(x + 50, y - 36) }, 19f), Color.rgb(240, 246, 255), 1.4f)
+                // A keyhole: a tick would say that the VPN is on.
+                c.glass(circle(x, y - 22, 27f).also { it.op(Path().apply { moveTo(x - 11, y - 10); lineTo(x + 11, y - 10); lineTo(x + 21, y + 52); lineTo(x - 21, y + 52); close() }, Path.Op.UNION) }, Color.rgb(240, 246, 255), 1.4f)
             }
             Scene.VINYL -> {
                 light(Color.rgb(130, 60, 255))
@@ -508,6 +530,8 @@ object Artwork {
                 drawRect(0f, 0f, W.toFloat(), H.toFloat(), paint { shader = LinearGradient(0f, 0f, W * .75f, 0f, shades(130, 120, 70, 0), null, Shader.TileMode.CLAMP) })
             }
             drawRect(0f, 0f, W.toFloat(), H.toFloat(), paint { shader = LinearGradient(0f, 0f, W.toFloat(), 0f, shades(215, 150, 30, 0, 0), null, Shader.TileMode.CLAMP) })
+            // The corner of the clock.
+            drawRect(700f, 0f, W.toFloat(), 420f, paint { shader = RadialGradient(W - 60f, 40f, 400f, shades(185, 140, 0), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP) })
             drawRect(0f, 320f, W.toFloat(), H.toFloat(), paint { shader = LinearGradient(0f, H.toFloat(), 0f, 320f, shades(250, 205, 90, 0), null, Shader.TileMode.CLAMP) })
         }
         b.setHasAlpha(false)
@@ -528,6 +552,7 @@ object Artwork {
                 drawRect(0f, 0f, W.toFloat(), H.toFloat(), paint { shader = LinearGradient(0f, 0f, W.toFloat(), 0f, wash(245, 238, 215, 90, 0), null, Shader.TileMode.CLAMP) })
             }
             drawRect(0f, 0f, W.toFloat(), H.toFloat(), paint { shader = LinearGradient(0f, 0f, W.toFloat(), 0f, wash(190, 120, 20, 0, 0), null, Shader.TileMode.CLAMP) })
+            drawRect(700f, 0f, W.toFloat(), 420f, paint { shader = RadialGradient(W - 60f, 40f, 400f, wash(205, 150, 0), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP) })
             drawRect(0f, 320f, W.toFloat(), H.toFloat(), paint { shader = LinearGradient(0f, H.toFloat(), 0f, 320f, wash(250, 205, 90, 0), null, Shader.TileMode.CLAMP) })
         }
         b.setHasAlpha(false)

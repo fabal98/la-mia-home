@@ -70,4 +70,14 @@ class SportGamesTest {
     @Test fun vpn() {
         assertEquals("NordVPN", VpnApps.pick("") { it == "com.nordvpn.android" }?.second); assertNull(VpnApps.pick("") { false }); assertNull(VpnApps.pick(VpnApps.NONE) { true }); assertEquals("Surfshark", VpnApps.pick("com.surfshark.vpnclient.android") { false }?.second)
     }
+
+    @Test fun findsByName() {
+        val l = Sports.parseNamed("""{"items":[
+            {"id":"111","type":"team","displayName":"Juventus","sport":"soccer","league":"ita.1","defaultLeagueSlug":"ita.1"},
+            {"id":"18465","type":"team","displayName":"Juventus U20","sport":"soccer","league":"bra.saopaulo_youth_cup","defaultLeagueSlug":"bra.saopaulo_youth_cup"},
+            {"id":"9","type":"player","displayName":"Somebody","sport":"soccer","league":"ita.1","defaultLeagueSlug":"ita.1"},
+            {"id":"3623","type":"player","displayName":"Jannik Sinner","sport":"tennis","league":"atp","defaultLeagueSlug":"atp"}]}""")
+        assertEquals(listOf("soccer/ita.1/111", "tennis/atp/3623"), l.map { "${it.first.path}/${it.second.id}" })
+        assertEquals(0, Sports.parseNamed("{}").size)
+    }
 }

@@ -15,7 +15,7 @@ class WhereTest {
         assertEquals("Netflix", o.line)
     }
     @Test fun paidOrNothing() {
-        assertEquals("Netflix \uD83C\uDDEB\uD83C\uDDF7", Where.parseOffer(providers, "IT", "").line)
+        assertEquals("VPN: Netflix", Where.parseOffer(providers, "IT", "").line)
         assertEquals("Non in streaming", Where.parseOffer("{}", "LU", "").line)
         assertEquals("A pagamento", Where.parseOffer("""{"results":{"IT":{"buy":[{"provider_name":"Apple TV"}]}}}""", "IT", "").line)
     }
@@ -36,7 +36,7 @@ class WhereTest {
         val n = """{"flatrate":[{"provider_name":"Netflix"}]}"""
         val o = Where.parseOffer("""{"results":{"PL":$n,"JP":$n,"IT":$n,"DE":{"rent":[{"provider_name":"Netflix"}]},"AR":$n}}""", "FR", "")
         assertEquals(mapOf(Service.NETFLIX to listOf("IT", "JP", "AR", "PL")), o.abroad)
-        assertEquals("Netflix \uD83C\uDDEE\uD83C\uDDF9 +3", o.line); assertEquals("\uD83C\uDDEE\uD83C\uDDF9 Italia, \uD83C\uDDEF\uD83C\uDDF5 Giappone e altri 2", Where.countryList(o.abroad.getValue(Service.NETFLIX), 2))
+        assertEquals("VPN: Netflix", o.line); assertEquals("\uD83C\uDDEE\uD83C\uDDF9 Italia, \uD83C\uDDEF\uD83C\uDDF5 Giappone e altri 2", Where.countryList(o.abroad.getValue(Service.NETFLIX), 2))
         assertTrue(Where.parseOffer("""{"results":{"FR":$n,"IT":$n}}""", "FR", "").abroad.isEmpty()) // here is enough
     }
 }

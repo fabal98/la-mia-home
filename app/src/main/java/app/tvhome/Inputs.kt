@@ -58,6 +58,11 @@ object Inputs {
         }
     }
 
+    /** What can be chosen for an input besides the consoles, as it is stored. */
+    const val ELSE = "-"
+    val OTHERS = listOf("Xbox", "PC", "box", "sound", "disc")
+    fun other(name: String) = when (name) { "box" -> tr("TV box"); "sound" -> tr("Receiver or soundbar"); "disc" -> tr("Blu-ray player"); else -> name }
+
     /** Which console is on this input: chosen by hand, else the name it reports, else its usual port. */
     fun console(r: InputRow, chosen: String?): Tile? {
         if (chosen != null) return CONSOLES.firstOrNull { it.name == chosen }

@@ -57,7 +57,8 @@ object Football {
     private const val FRESH = 6 * 3_600_000L
     private val NAMES = mapOf("Internazionale" to "Inter", "AC Milan" to "Milan", "AS Roma" to "Roma", "Hellas Verona" to "Verona")
     private val LEAGUES = mapOf("Italian Serie A" to "Serie A", "Italian Coppa Italia" to "Coppa Italia", "Coppa Italia" to "Coppa Italia",
-        "UEFA Champions League" to "Champions League", "UEFA Europa League" to "Europa League", "UEFA Conference League" to "Conference League")
+        "UEFA Champions League" to "Champions League", "UEFA Europa League" to "Europa League", "UEFA Conference League" to "Conference League",
+        "English Premier League" to "Premier League")
 
     /** The name as it is usual at home. */
     fun name(espn: String) = NAMES[espn] ?: espn
@@ -99,7 +100,7 @@ object Football {
                 fun id(t: JSONObject) = t.getString("id").filter(Char::isDigit)
                 val league = e.optJSONObject("league")?.optString("name").orEmpty()
                 val h = side("home"); val a = side("away")
-                Match(OffsetDateTime.parse(e.getString("date")).toInstant().toEpochMilli(), c.optBoolean("timeValid", true), name(h), name(a), id(h), id(a), LEAGUES[league] ?: league, e.optString("id").filter(Char::isDigit), "soccer/" + e.optJSONObject("league")?.optString("slug").orEmpty().ifEmpty { "all" }, homeLogo = logo(h), awayLogo = logo(a))
+                Match(OffsetDateTime.parse(e.getString("date")).toInstant().toEpochMilli(), c.optBoolean("timeValid", true), name(h), name(a), id(h), id(a), LEAGUES[league] ?: Leagues.of("soccer/" + e.optJSONObject("league")?.optString("slug").orEmpty())?.name ?: league, e.optString("id").filter(Char::isDigit), "soccer/" + e.optJSONObject("league")?.optString("slug").orEmpty().ifEmpty { "all" }, homeLogo = logo(h), awayLogo = logo(a))
             } catch (x: Exception) { null }
         }.sortedBy { it.start }
     }
@@ -147,9 +148,9 @@ object Football {
     /** Blocking. Null when there is no score yet or no connection. */
     fun score(m: Match): Score? = if (m.id.isEmpty() || m.event) null else try { parseScore(ask("https://site.api.espn.com/apis/site/v2/sports/${if (m.group == Group.FOOTBALL) "soccer/all" else m.path}/scoreboard/${m.id}"), m.group) } catch (e: Exception) { null }
 
-    /** "tra 3 h 12 min", null once it has begun or when the time is not fixed. */
+    /** "in 3 h 12 min"; null once it has begun, when the time is not fixed, and while it is days away: then the date says more. */
     fun countdown(m: Match, now: Long): String? {
-        if (!m.timeKnown || m.long || now >= m.start) return null
+        if (!m.timeKnown || m.long || now >= m.start || m.start - now > 36 * 3_600_000L) return null
         val min = (m.start - now + 59_999) / 60_000
         return tr("in %s", listOfNotNull(if (min >= 60) "${min / 60} h" else null, if (min % 60 > 0) "${min % 60} min" else null).joinToString(" "))
     }

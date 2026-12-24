@@ -6,14 +6,13 @@ import android.graphics.Color
 import android.graphics.PorterDuff
 import android.view.View
 
-/** Warmer and dimmer in the evening: fades in from 20:00 to 21:30 and out from 6:00 to 7:00. */
+/** Warmer and dimmer in the evening: comes within an hour and a half, and goes in the last hour. */
 object Evening {
-    fun level(minute: Int): Float = when (minute) {
-        in 0 until 360 -> 1f
-        in 360 until 420 -> 1f - (minute - 360) / 60f
-        in 1200 until 1290 -> (minute - 1200) / 90f
-        in 1290..1440 -> 1f
-        else -> 0f
+    private const val DAY = 24 * 60
+    /** All in minutes of the day. */
+    fun level(minute: Int, from: Int = 20 * 60, to: Int = 7 * 60): Float {
+        val long = (to - from + DAY) % DAY; val gone = (minute - from + DAY) % DAY
+        return if (gone >= long) 0f else minOf(1f, gone / 90f, (long - gone) / 60f)
     }
 }
 

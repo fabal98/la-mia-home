@@ -15,7 +15,9 @@ object Keys {
         QWERTY("QWERTY", listOf("qwertyuiop-", "asdfghjkl':", "zxcvbnm,.&"), listOf("1234567890\u00F1", "!?/+@#%\u00E9\u00E8\u00E0\u00E7", "\u00E4\u00F6\u00FC\u00EA\u00E2\u00EE\u00F4\u00F2\u00F9\u00EC")),
         QWERTZ("QWERTZ", listOf("qwertzuiop\u00FC", "asdfghjkl\u00F6\u00E4", "yxcvbnm\u00DF'-"), listOf("1234567890&", "!?.,:;/+@#%", "\u00E9\u00E8\u00E0\u00E7\u00EA\u00E2\u00EE\u00F4\u00F2\u00F9")),
         SWISS("QWERTZ (CH)", listOf("qwertzuiop\u00E8", "asdfghjkl\u00E9\u00E0", "yxcvbnm\u00E7'-"), listOf("1234567890&", "!?.,:;/+@#%", "\u00E4\u00F6\u00FC\u00EA\u00E2\u00EE\u00F4\u00F2\u00F9\u00EC")),
-        AZERTY("AZERTY", listOf("azertyuiop'", "qsdfghjklm\u00E9", "wxcvbn\u00E8\u00E0\u00E7-"), listOf("1234567890&", "!?.,:;/+@#%", "\u00E4\u00F6\u00FC\u00EA\u00E2\u00EE\u00F4\u00F2\u00F9\u00EC")),
+        AZERTY("AZERTY", listOf("azertyuiop'", "qsdfghjklm\u00E9", "wxcvbn\u00E8\u00E0\u00E7-"), listOf("1234567890&", "!?.,:;/+@#%", "\u00E4\u00F6\u00FC\u00EA\u00E2\u00EE\u00F4\u00F2\u00F9\u00EC"));
+        /** The letters that only some of the layouts have, to tell them apart. */
+        val special get() = rows.joinToString("").filter { it.isLetter() && it !in 'a'..'z' }.toList().joinToString(" ")
     }
     @Volatile var layout = Layout.QWERTY
     /** The one chosen, else the one that is usual for the language and the country of the TV. */

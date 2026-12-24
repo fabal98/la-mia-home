@@ -39,11 +39,16 @@ object WatchNext {
     fun allowed(c: Context) = c.checkSelfPermission(PERMISSION) == PackageManager.PERMISSION_GRANTED
 
     /** Blocking. Empty when nothing is shared or the permission is missing. */
-    fun read(c: Context): List<Program> = if (!allowed(c)) emptyList() else try {
+    fun read(c: Context, gone: Set<String> = emptySet()): List<Program> = if (!allowed(c)) emptyList() else try {
         c.contentResolver.query(URI, null, null, null, null)?.use { q ->
             generateSequence { if (q.moveToNext()) q else null }.filter { it.long("browsable") != 0L }.mapNotNull(::program).toList()
-        }.orEmpty().sortedByDescending { it.seen }.take(12)
+        }.orEmpty().filterNot { hidden(it, gone) }.sortedByDescending { it.seen }.take(12)
     } catch (e: Exception) { emptyList() }
+
+    private fun key(p: Program) = "${p.pkg}|${p.title}|"
+    /** Taken out of the row, and not watched any further since then. */
+    fun hidden(p: Program, gone: Set<String>) = gone.any { it.startsWith(key(p)) && (it.substringAfterLast('|').toLongOrNull() ?: 0) >= p.seen }
+    fun hide(gone: Set<String>, p: Program, yes: Boolean): Set<String> = gone.filterNot { it.startsWith(key(p)) }.takeLast(60).toSet() + if (yes) setOf(key(p) + p.seen) else emptySet()
 
     private fun Cursor.str(name: String) = getColumnIndex(name).let { if (it < 0) null else getString(it) }?.ifBlank { null }
     private fun Cursor.long(name: String) = getColumnIndex(name).let { if (it < 0) 0L else getLong(it) }

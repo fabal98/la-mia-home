@@ -165,6 +165,10 @@ object Sports {
         return try { con.inputStream.bufferedReader().readText() } finally { con.disconnect() }
     }
 
+    /** Whether the last question got no answer, so that "nothing is planned" is only said when it is known. */
+    @Volatile var failed = false
+        private set
+
     private class Kept(val at: Long, val value: Any?)
     private val kept = HashMap<String, Kept>()
 
@@ -173,7 +177,8 @@ object Sports {
     private fun <T> keep(key: String, fresh: (T) -> Long, none: T, load: (T?) -> T): T {
         val now = System.currentTimeMillis(); val old = synchronized(kept) { kept[key] }
         if (old != null && now - old.at < fresh(old.value as T)) return old.value
-        val value = try { load(old?.value as T?) } catch (e: Exception) { return old?.value as T? ?: none }
+        val value = try { load(old?.value as T?) } catch (e: Exception) { failed = true; return old?.value as T? ?: none }
+        failed = false
         synchronized(kept) { kept[key] = Kept(now, value) }
         return value
     }
@@ -249,6 +254,14 @@ object Sports {
         if (l.kind == Kind.TENNIS) parseRanking(ask("$API/${l.path}/rankings")).take(20).let { r -> if (r.isEmpty()) emptyList() else listOf(Table(tr("World ranking"), r.mapIndexed { i, (s, points) -> Line(i + 1, s.id, s.name, points) })) }
         else if (l.kind == Kind.TEAMS || l.kind == Kind.RACE) parseTables(ask("https://site.api.espn.com/apis/v2/sports/${l.path}/standings"), l) else emptyList()
     }
+    /** Blocking. Teams, drivers and players with this name, in the leagues that can be followed. Fails without a connection. */
+    fun named(words: String): List<Pair<League, Star>> = parseNamed(ask("https://site.web.api.espn.com/apis/common/v3/search?limit=30&type=team,player&query=" + java.net.URLEncoder.encode(words.trim(), "UTF-8")))
+    fun parseNamed(json: String): List<Pair<League, Star>> = JSONObject(json).optJSONArray("items").items().mapNotNull { x ->
+        val l = Leagues.of("${x.optString("sport")}/${x.optString("defaultLeagueSlug").ifEmpty { x.optString("league") }}") ?: return@mapNotNull null
+        // In a league of teams nobody follows a single player, and the other way round.
+        if ((x.optString("type") == "team") != (l.kind == Kind.TEAMS) || x.optString("id").isEmpty()) null else l to Star(x.optString("id"), Football.name(x.optString("displayName")))
+    }.distinctBy { it.first.path to it.second.id }
+
     /** Blocking. */
     fun teams(l: League): List<Star> = Football.parseTeams(ask("$API/${l.path}/teams?limit=400")).map { Star(it.first, it.second) }
     fun ranking(l: League): List<Star> = parseRanking(ask("$API/${l.path}/rankings")).take(100).map { it.first }

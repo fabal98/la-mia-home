@@ -28,6 +28,9 @@ object Search {
     /** 0 for the very title, 1 if it starts with the words, 2 if they are in it, else 3. */
     fun rank(name: String, words: String): Int { val n = plain(name); val w = plain(words); return if (n == w) 0 else if (n.startsWith(w)) 1 else if (w in n) 2 else 3 }
 
+    /** The very title that was typed comes first, the rest stays in its order. */
+    fun <T> exactFirst(all: List<T>, words: String, name: (T) -> String): List<T> = all.sortedBy { if (rank(name(it), words) == 0) 0 else 1 }
+
     /** Ignores capitals, accents and spaces: "you tube" finds YouTube. */
     fun matches(name: String, words: String) = plain(words).let { it.isNotEmpty() && it in plain(name) }
 }

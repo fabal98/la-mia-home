@@ -23,7 +23,7 @@ data class Offer(val title: String, val services: List<Service>, val others: Lis
     /** Short, for the line below a poster. */
     val line get() = when {
         services.isNotEmpty() -> services.joinToString(", ") { it.label }
-        abroad.isNotEmpty() -> abroad.entries.first().let { (s, at) -> "${s.label} ${Where.flag(at.first())}" + if (at.size > 1) " +${at.size - 1}" else "" }
+        abroad.isNotEmpty() -> "VPN: " + abroad.keys.first().label
         others.isNotEmpty() -> others.first()
         paid.isNotEmpty() -> tr("To rent or buy")
         else -> tr("Not streaming")

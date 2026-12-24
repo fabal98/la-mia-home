@@ -109,11 +109,16 @@ object Weather {
         return (0 until dates.length()).mapNotNull { i ->
             try {
                 fun n(key: String) = d.getJSONArray(key).getDouble(i).roundToInt()
-                Day(LocalDate.parse(dates.getString(i)), n("weather_code"), n("temperature_2m_max"), n("temperature_2m_min"), d.optJSONArray("precipitation_probability_max")?.optInt(i) ?: 0)
+                val rain = d.optJSONArray("precipitation_probability_max")?.takeUnless { it.isNull(i) }?.optInt(i)
+                // A drop somewhere in the model, but no chance of rain: that is a cloudy day.
+                val code = n("weather_code").let { if (rain == 0 && wet(it)) 3 else it }
+                Day(LocalDate.parse(dates.getString(i)), code, n("temperature_2m_max"), n("temperature_2m_min"), rain ?: 0)
             } catch (e: Exception) { null }
         }
     }
 
+    /** Rain, snow or a storm. */
+    fun wet(code: Int) = code >= 51
     fun describe(code: Int) = when (code) {
         0 -> tr("clear")
         1, 2 -> tr("partly cloudy")

@@ -54,6 +54,15 @@ data class MatchInfo(val ground: String = "", val referee: String = "", val mome
                 moments, squad("home"), squad("away"), if (d.optJSONArray("keyEvents").items().isEmpty()) emptyList() else stats, table, form("home"), form("away"))
         }
 
+        /** The one of several tables that belongs to a match: with both teams, else that of the team one follows, else that of the home side. */
+        fun table(all: List<Table>, home: String, away: String, mine: Set<String>): Table? {
+            fun with(id: String) = all.firstOrNull { t -> t.rows.any { it.id == id } }
+            return all.firstOrNull { t -> t.rows.any { it.id == home } && t.rows.any { it.id == away } } ?: with(if (away in mine && home !in mine) away else home) ?: with(away)
+        }
+
+        /** Whether lines are left out in front of this one. */
+        fun gap(table: List<Standing>, part: List<Standing>, i: Int) = i > 0 && table.indexOf(part[i]) > table.indexOf(part[i - 1]) + 1
+
         /** The part of the table that matters for a match: around both teams, at most `room` lines. */
         fun part(table: List<Standing>, home: String, away: String, room: Int = 8): List<Standing> {
             val at = table.indices.filter { table[it].id == home || table[it].id == away }

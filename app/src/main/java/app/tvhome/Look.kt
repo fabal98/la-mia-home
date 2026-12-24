@@ -4,6 +4,9 @@ import android.content.Context
 import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.drawable.Drawable
 
 /**
  * Dark or light. The pages are written with the colours of the dark look; in the light one every grey is turned round
@@ -50,3 +53,19 @@ fun tone(r: Int, g: Int, b: Int) = Look.tone(Color.rgb(r, g, b))
 fun tone(a: Int, r: Int, g: Int, b: Int) = Look.tone(Color.argb(a, r, g, b))
 /** The colour of lettering: white, or nearly black in the light look. */
 val INK get() = Look.tone(Color.WHITE)
+
+/** The switch of the settings, as a picture at the end of a line of text. */
+internal class SwitchMark(private val on: Boolean, private val w: Int, private val h: Int) : Drawable() {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG); private var track = 0
+    fun paint(chosen: Boolean) { track = if (on) Color.rgb(48, 190, 88) else if (chosen) tone(176, 179, 188) else tone(70, 255, 255, 255); invalidateSelf() }
+    override fun getIntrinsicWidth() = w
+    override fun getIntrinsicHeight() = h
+    override fun draw(c: android.graphics.Canvas) {
+        val b = bounds; val r = b.height() / 2f
+        p.color = track; c.drawRoundRect(b.left.toFloat(), b.top.toFloat(), b.right.toFloat(), b.bottom.toFloat(), r, r, p)
+        p.color = Color.WHITE; c.drawCircle(if (on) b.right - r else b.left + r, b.exactCenterY(), r * .75f, p)
+    }
+    override fun setAlpha(alpha: Int) { }
+    override fun setColorFilter(f: android.graphics.ColorFilter?) { }
+    @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.TRANSLUCENT
+}

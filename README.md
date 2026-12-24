@@ -33,17 +33,18 @@
 ## What it does
 
 - **Home screen.** Large app tiles, and a drawn picture in Full HD for each app. A gently moving background is a setting away. A console gets its own tile, in front, while it is switched on.
-- **Continue watching.** Titles your apps share with the TV, with a large picture, the story and a mark for new episodes.
+- **Continue watching.** Titles your apps share with the TV, with a large picture, the story and a mark for new episodes. Finished with one? Hold OK to take it out of the row.
 - **Search that knows where things are.** Finds a film or series and says which of your apps has it, in your country or in others. It finishes titles while you type, and has ideas when you do not know what to watch: by kind, from what you are watching, or what is popular in your apps.
 - **Film page.** Poster, story, rating, director and cast, trailer, similar titles, a list of your own, and a button that opens the title in the right app.
-- **Quick settings.** Wi-Fi, Bluetooth, picture, volume, sleep timer, evening light and VPN in one panel.
-- **HDMI inputs** in the menu, named after what is plugged in, with a live picture on request.
+- **Quick settings.** Network, Bluetooth, picture, volume, sleep timer, evening light and VPN in one panel, and a page that explains the remote. You set the hours of the evening light.
+- **HDMI inputs** in the menu, named after what is plugged in, or by you, with a live picture on request.
 - **Screensaver.** A clock in painted landscapes that follow the real weather, the sun and the moon. Or photos: your own, or the best of Wikimedia Commons by theme, from mountains to space. You choose the clock, the forecast, how long a picture stays, and whether the next game or its score is shown.
 - **Your sport, not only football.** Follow as many teams, leagues, drivers and players as you like: football (men, women and national teams), Formula 1, IndyCar, NASCAR, tennis, NBA, WNBA, NFL, NHL, MLB, rugby, Australian football, golf and UFC.
 - **What is on comes first.** The home screen shows the next or live event with its score. On a big day it turns black and white, with a countdown and your app in front. If you like, a reminder comes up to an hour before, with a button for your app. Messages tell you when something starts, when a goal falls and how it ended.
 - **Pages for everything:** today, a calendar of the next seven days, results and tables. A football match also has line-ups, statistics and scorers.
 - **Every part can be switched off,** for each team or league on its own. Watching later? Hide all results.
 - **What is new for your console.** News and the games of PlayStation Plus, what is just out and what comes next, for PlayStation 5 and Nintendo Switch.
+- **A short setup at the first start:** language, place, keyboard, apps and sport, in five questions. You can skip it.
 - **Your way.** Larger lettering for those who sit far away, 24 hours or AM/PM, Celsius or Fahrenheit, the town for the weather, and the VPN app you use.
 - **In seven languages:** English, Deutsch, Español, Français, Italiano, Nederlands, Português.
 
@@ -56,10 +57,10 @@ These are in the app and can be switched on under Settings, but they are not fin
 
 | | |
 | --- | --- |
-| ![The page of a match](docs/images/match-page.webp) | ![News and games for a console](docs/images/console-page.webp) |
+| ![Everything you follow, with a live match on top](docs/images/sport.webp) | ![The page of a match in the colours of the two teams](docs/images/match-page.webp) |
 | ![Continue watching](docs/images/continue-watching.webp) | ![Film page](docs/images/film-page.webp) |
 | ![Settings](docs/images/settings.webp) | ![Quick settings](docs/images/quick-settings.webp) |
-| ![HDMI menu](docs/images/hdmi-menu.webp) | ![Volume](docs/images/volume.webp) |
+| ![HDMI menu](docs/images/hdmi-menu.webp) | ![News and games for a console](docs/images/console-page.webp) |
 
 ## More pictures
 
@@ -71,11 +72,12 @@ These are in the app and can be switched on under Settings, but they are not fin
 | ![DAZN](docs/images/app-dazn.webp) | ![Spotify](docs/images/app-spotify.webp) |
 | ![Disney+](docs/images/app-disney.webp) | ![Prime Video](docs/images/app-prime.webp) |
 
-**Match day**
+**Your sport**
 
 | | |
 | --- | --- |
 | ![A goal on the home screen](docs/images/goal.webp) | ![Statistics and line-ups](docs/images/match-details.webp) |
+| ![Calendar of the next seven days](docs/images/calendar.webp) | ![The list of what you follow](docs/images/follow.webp) |
 
 **The screensaver, by hour and weather, or with photos**
 
@@ -97,19 +99,20 @@ These are in the app and can be switched on under Settings, but they are not fin
 | --- | --- |
 | ![3D picture behind an app](docs/images/dev-3d.webp) | ![Home in the light look](docs/images/light-home.webp) |
 
-**Your language and your team**
+**The first start, your language and the volume**
 
 | | |
 | --- | --- |
-| ![Home screen in German](docs/images/german.webp) | ![Choosing a team](docs/images/team.webp) |
+| ![Last question of the setup: your sport](docs/images/setup.webp) | ![Home screen in German](docs/images/german.webp) |
+| ![Volume](docs/images/volume.webp) | |
 
-<sub>The games on the console page are invented for the picture. In the app you see the real ones.</sub>
+<sub>The games on the console page and the live match Bologna – Juventus are invented for the pictures. In the app you see the real ones.</sub>
 
 ## State of the project
 
 This is a young project made for one living room. Please read this before you install it:
 
-- It has been tested on **only one real TV** (TCL 75C89L, Google TV) and on the Android TV emulator. The [list of tested TVs](TESTED.md) is waiting for yours. On other TVs, some things may look or work differently. On that TV it starts in about half a second and uses about 120 MB of memory.
+- It has been tested on **only one real TV** (TCL 75C89L, Google TV) and on the Android TV emulator. The [list of tested TVs](TESTED.md) is waiting for yours. The version on that TV was 0.11. Everything newer has so far only run on the emulator. On other TVs, some things may look or work differently. On the TV it starts in about half a second and uses about 120 MB of memory.
 - There is **no ready-made app to download** yet. You build it yourself, or [let your AI do it](#let-your-ai-do-it).
 - The translations were made with an AI. Corrections by native speakers are very welcome.
 - The list of starting apps is in the code ([`Tile.kt`](app/src/main/java/app/tvhome/Tile.kt)). Others can be added on the TV by holding OK in "All apps".
@@ -215,7 +218,7 @@ build.folder=/path/to/a/folder
 
 **`tmdb-key.txt`** holds a free API key from [TMDB](https://www.themoviedb.org/settings/api) on a line of its own. Without it the search still works, but without film pages, large pictures and "where to watch". The key is built into the app, so do not share an APK that you built with it.
 
-You can also type a key in on the TV, under **Settings → More → Films and series → Your TMDB key**. That one stays on the TV and is in no backup.
+You can also type a key in on the TV, under **Settings → Films and series → Film details (TMDB key)**. That one stays on the TV and is in no backup.
 
 **Logos.** Installed apps show their own banner. To use pictures of your own, put them in `app/src/personal/res/drawable-nodpi/` under the names found in `Tile.kt`, such as `logo_ps5.png`.
 
@@ -231,7 +234,7 @@ There is no server, no analytics and no account. The app asks these services dir
 | Open-Meteo | The coordinates of the town for the weather, and the name of a town while you look for one. At the first start the town of the TV's time zone, such as "Paris" |
 | Wikimedia Commons (only with online photos) | Nothing about you, only the names of the pictures |
 | GitHub (once a day, can be turned off under "Look for new versions") | Nothing about you, only the question for the newest version |
-| ESPN | Nothing about you, only the leagues and the numbers of the teams or matches you follow |
+| ESPN | The leagues and the numbers of the teams or matches you follow, and a name you type under "Find by name" |
 | PlayStation.Blog, Wikidata, Nintendo of Europe (when you open the page of a console) | Nothing about you or your account, only which list is wanted |
 
 | Permission | Why |

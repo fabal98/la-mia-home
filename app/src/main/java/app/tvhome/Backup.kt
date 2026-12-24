@@ -14,7 +14,7 @@ object Backup {
 
     /** Whether a value belongs in a backup. Loaded pictures, scores and searches do not: they come back by themselves or are nobody's business. */
     fun keeps(store: String, key: String) = when (store) {
-        "home" -> !key.startsWith("demo_") && key != "asked" && key != "recent"
+        "home" -> !key.startsWith("demo_") && key != "asked" && key != "recent" && key != "watch_hidden"
         "football" -> key == "team" || key == "team_name"
         "weather" -> key == "place" || key == "latitude" || key == "longitude"
         else -> false
