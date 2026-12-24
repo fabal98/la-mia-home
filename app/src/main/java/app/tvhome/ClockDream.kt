@@ -16,7 +16,6 @@ import android.widget.FrameLayout
 import java.text.SimpleDateFormat
 import java.time.LocalDate
 import java.util.*
-import java.util.concurrent.Executors
 
 private const val FADE_MS = 4_000L
 
@@ -70,7 +69,7 @@ class PreviewActivity : Activity() {
 class Scenery(private val c: Context) {
     val stage = FrameLayout(c).apply { setBackgroundColor(Color.BLACK) }
     private val main = Handler(Looper.getMainLooper())
-    private val worker = Executors.newSingleThreadExecutor()
+    private val worker = background()
     private var count = 0
     private var first = Random().nextInt(100)
     private var weather: Now? = null
@@ -92,7 +91,7 @@ class Scenery(private val c: Context) {
 
     private var sport: SportLine? = null
     /** Apart from the pictures, so that neither waits for the other. */
-    private val reporter = Executors.newSingleThreadExecutor()
+    private val reporter = background()
     private val game = object : Runnable {
         override fun run() {
             if (!Saver.sport(c)) return

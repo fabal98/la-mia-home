@@ -109,10 +109,15 @@ object Fan {
     }.filter { it.second.isNotEmpty() } } catch (e: Exception) { emptyList() }
 
     /** Blocking. Everything of what is followed, in order of time. */
-    fun collect(c: Context, all: List<Follow> = Following.list(c)): List<Match> = merge(all.filter { it.on }.flatMap { f ->
-        val l = Leagues.of(f.league) ?: return@flatMap emptyList()
+    fun collect(c: Context, all: List<Follow> = Following.list(c)): List<Match> = merge(perLeague(all.filter { it.on }) { l, f ->
         try { find(c, l, f) } catch (e: Exception) { emptyList() }.map { it.copy(home = f.home, day = f.day && it.big, alert = f.alert, own = !f.whole, app = f.app) }
     })
+
+    /** Several leagues at once, but within a league one after the other, so that nothing is asked for twice. The order of the list stays. */
+    private fun perLeague(all: List<Follow>, load: (League, Follow) -> List<Match>): List<Match> =
+        all.withIndex().groupBy { it.value.league }.entries.toList().atOnce(background(3)) { (path, follows) ->
+            val l = Leagues.of(path); if (l == null) emptyList() else follows.map { (i, f) -> i to load(l, f) }
+        }.flatten().sortedBy { it.first }.flatMap { it.second }
 
     private fun find(c: Context, l: League, f: Follow): List<Match> = when {
         l.kind == Kind.TEAMS -> if (f.whole) Sports.next(l)?.games.orEmpty().filter { !it.over }.take(12) else if (l.group == Group.FOOTBALL) Football.next(c, f.id) else Sports.team(l, f.id)
@@ -184,9 +189,8 @@ object Fan {
     /** Blocking. Everything of the next seven days, also the games that are too far away for the home screen. */
     fun week(c: Context): List<Match> {
         val all = Following.list(c).filter { it.on }
-        return merge(collect(c, all) + all.flatMap { f ->
-            val l = Leagues.of(f.league)
-            if (l == null || l.kind != Kind.TEAMS || !f.whole && l.group == Group.FOOTBALL) emptyList()
+        return merge(collect(c, all) + perLeague(all) { l, f ->
+            if (l.kind != Kind.TEAMS || !f.whole && l.group == Group.FOOTBALL) emptyList()
             else Sports.week(l).filter { f.whole || it.homeId == f.id || it.awayId == f.id }.map { it.copy(home = f.home, day = f.day, alert = f.alert, own = !f.whole, app = f.app) }
         })
     }

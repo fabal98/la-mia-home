@@ -19,7 +19,6 @@ import android.view.animation.DecelerateInterpolator
 import android.widget.*
 import java.text.SimpleDateFormat
 import java.util.*
-import java.util.concurrent.Executors
 
 private val LABEL get() = tr("Your apps")
 private val WATCH_LABEL get() = tr("Continue watching")
@@ -61,12 +60,16 @@ class MainActivity : Activity() {
     }
 
     internal val main = Handler(Looper.getMainLooper())
-    private val worker = Executors.newSingleThreadExecutor()
+    private val worker = background()
+    /** Draws the backgrounds, so that the weather, the matches and the posters do not wait behind them. */
+    private val painter = background()
+    /** Reads the titles to continue from the TV itself: they are there also when the internet is slow or gone. */
+    private val reader = background()
     /** For questions to the internet of which there are several at once. */
-    internal val lookups = Executors.newFixedThreadPool(3)
+    internal val lookups = background(3)
     /** For looking up new episodes, so that a search never waits behind them. */
-    private val filmWork = Executors.newFixedThreadPool(6)
-    private val quiet = Executors.newSingleThreadExecutor()
+    private val filmWork = background(6)
+    private val quiet = background()
     internal val art = HashMap<String, Bitmap>()
     /** Small pieces of the backgrounds, shown in "Continua a guardare" until the poster has loaded. */
     private val stills = HashMap<String, Bitmap>()
@@ -205,7 +208,7 @@ class MainActivity : Activity() {
         }
         select(0, animate = false)
         cards[0].view.requestFocus()
-        (tiles + CONSOLES + APPS).distinct().forEach(::paintArt)
+        (tiles + CONSOLES).distinct().forEach(::paintArt)
         reopenSettings.let { at -> if (at >= 0) { reopenSettings = -1; main.post { if (!isDestroyed) openSettings(at) } } }
         if (first || reopenSetup >= 0) { setup.start(maxOf(0, reopenSetup)); reopenSetup = -1 }
         if (Build.VERSION.SDK_INT >= 33) {
@@ -322,7 +325,7 @@ class MainActivity : Activity() {
     }
 
     override fun onPause() { super.onPause(); front = false; planDrift(); main.removeCallbacks(goLive); stopLive(); main.removeCallbacks(tick); vpn.unwatch(); Inputs.unwatch(this, inputCallback); contentResolver.unregisterContentObserver(watchObserver); if (moving) endMove() }
-    override fun onDestroy() { super.onDestroy(); worker.shutdownNow(); lookups.shutdownNow(); filmWork.shutdownNow(); quiet.shutdownNow() }
+    override fun onDestroy() { super.onDestroy(); worker.shutdownNow(); painter.shutdownNow(); reader.shutdownNow(); lookups.shutdownNow(); filmWork.shutdownNow(); quiet.shutdownNow() }
 
     /** Android needs the memory, for example for a film: pictures that are not on screen go, and are loaded again when wanted. */
     override fun onTrimMemory(level: Int) {
@@ -331,6 +334,7 @@ class MainActivity : Activity() {
     }
 
     @Deprecated("Used before Android 13")
+    @android.annotation.SuppressLint("GestureBackNavigation") // newer ones use the callback in onCreate
     override fun onBackPressed() = goBack()
 
     private fun goBack() = when {
@@ -381,8 +385,10 @@ class MainActivity : Activity() {
         private var shown: List<String> = emptyList()
         fun show(facts: List<String>) {
             if (facts == shown) return
-            shown = facts; removeAllViews()
-            facts.forEachIndexed { i, name -> addView(text(14f, tone(238, 255, 255, 255), 500).apply {
+            shown = facts
+            // Runs on every press of an arrow: the labels that are there already are used again.
+            if (childCount > facts.size) removeViews(facts.size, childCount - facts.size)
+            facts.forEachIndexed { i, name -> (getChildAt(i) as? TextView)?.let { it.text = name } ?: addView(text(14f, tone(238, 255, 255, 255), 500).apply {
                 text = name; maxLines = 1; setPadding(dp(13), dp(6), dp(13), dp(6)); background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(tone(168, 58, 61, 70)) }
             }, LayoutParams(-2, -2).apply { if (i > 0) leftMargin = dp(7) }) }
         }
@@ -706,15 +712,18 @@ class MainActivity : Activity() {
     }
     private fun shownPicture() = (heroFront.drawable as? BitmapDrawable)?.bitmap
 
+    private val painting = HashSet<String>()
+
+    /** Only what is shown somewhere gets a background: the tiles, and the apps of the titles to continue. */
     private fun paintArt(tile: Tile) {
-        if (tile.name in art || worker.isShutdown) return
-        worker.execute {
+        if (painter.isShutdown || tile.name in art || !painting.add(tile.name)) return
+        painter.execute {
             val big = drawing(tile)
             val back = Artwork.backdrop(big, turn = !Artwork.hasLight(tile))
             val still = Bitmap.createScaledBitmap(Bitmap.createBitmap(big, 400, 25, 800, 450), 400, 225, true)
             big.recycle()
             main.post {
-                art[tile.name] = back; stills[tile.name] = still
+                painting -= tile.name; art[tile.name] = back; stills[tile.name] = still
                 val i = tiles.indexOf(tile)
                 if (watching < 0 && i >= 0 && i == selected) showHero(i, animate = false)
                 programs.forEachIndexed { n, p -> if (tileOf(p) === tile) bindProgram(n) }
@@ -954,8 +963,8 @@ class MainActivity : Activity() {
     }
 
     private fun refreshPrograms() {
-        if (worker.isShutdown) return
-        worker.execute {
+        if (reader.isShutdown) return
+        reader.execute {
             val gone = prefs.getStringSet("watch_hidden", emptySet())!!
             val found = if (!prefs.getBoolean("watch", true)) emptyList() else if (demo?.contains("watch") == true) WatchNext.DEMO.filterNot { WatchNext.hidden(it, gone) } else WatchNext.read(this, gone)
             main.post { if (found != programs && !isDestroyed) fillPrograms(found) }
@@ -1067,6 +1076,7 @@ class MainActivity : Activity() {
         if (hadFocus) cards[selected].view.requestFocus()
         programCards.forEach { keyRules.remove(it.view) }
         programs = found; programCards.clear(); watchLine.removeAllViews()
+        found.mapNotNull(::tileOf).distinct().forEach(::paintArt)
         found.indices.forEach { i ->
             val c = Poster(found[i], i)
             c.view.staysIn(found.size, i) { programCards[it].view }
@@ -1075,7 +1085,7 @@ class MainActivity : Activity() {
             programCards.add(c)
             watchLine.addView(c, LinearLayout.LayoutParams(dp(POSTER_W), -2).apply { rightMargin = dp(18) })
             bindProgram(i)
-            found[i].poster?.let { address -> worker.execute {
+            found[i].poster?.let { address -> if (!lookups.isShutdown) lookups.execute {
                 val b = WatchNext.poster(this, address)
                 main.post { if (b != null && programs === found) c.picture.setImageBitmap(b) }
             } }

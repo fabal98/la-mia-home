@@ -447,13 +447,25 @@ object Artwork {
         for (y in 0 until b.height) {
             b.getPixels(row, 0, w, 0, y, w, 1)
             val o = rnd.nextInt(4096)
-            for (x in 0 until w) {
-                val p = row[x]; val n = noise[(x + o) and 4095]
-                row[x] = Color.rgb((((p shr 16) and 255) + n).coerceIn(0, 255), (((p shr 8) and 255) + n).coerceIn(0, 255), ((p and 255) + n).coerceIn(0, 255))
-            }
+            speckle(row, noise, o)
             b.setPixels(row, 0, w, 0, y, w, 1)
         }
     }
+
+    /** Makes every point of a row lighter or darker by its noise (-1, 0 or 1). It runs for every point of a page, so the usual case has no sums for single colours. */
+    fun speckle(row: IntArray, noise: IntArray, from: Int) {
+        for (x in row.indices) {
+            val n = noise[(x + from) and 4095]; val p = row[x] or (255 shl 24)
+            val end = if (n > 0) 255 else 0 // a colour that is there already cannot go further
+            row[x] = when {
+                n == 0 -> p
+                (p and 255) != end && ((p shr 8) and 255) != end && ((p shr 16) and 255) != end -> p + n * 0x010101
+                else -> (255 shl 24) or (moved(p shr 16, n) shl 16) or (moved(p shr 8, n) shl 8) or moved(p, n)
+            }
+        }
+    }
+
+    private fun moved(c: Int, n: Int) = ((c and 255) + n).coerceIn(0, 255)
 
     /** Match day: black and white stripes in the light of the stadium, with both badges. */
     fun match(home: Bitmap?, away: Bitmap?, k: Float = 1f): Bitmap = page(k).also { b ->

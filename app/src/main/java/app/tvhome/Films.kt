@@ -172,8 +172,8 @@ object Films {
 
     /** Blocking. Null when the catalogue cannot be reached. With a TMDB key the titles are Italian. */
     fun find(words: String): List<Film>? = try {
-        if (Where.hasKey) parseTmdb(Where.tmdb("search/multi", "language=${Lang.tmdb}&include_adult=false&query=" + URLEncoder.encode(words.trim(), "UTF-8"))) else
-        mix(ask("movie", words), series(words), words)
+        if (Where.hasKey) parseTmdb(Where.tmdb("search/multi", "language=${Lang.tmdb}&include_adult=false&query=" + URLEncoder.encode(words.trim(), "UTF-8")))
+        else mix(ask("movie", words), series(words), words)
     } catch (e: Exception) { null }
 
     /** Blocking, and fails when offline. */
