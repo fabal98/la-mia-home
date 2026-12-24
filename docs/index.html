@@ -7,237 +7,377 @@
 <meta name="description" content="An open source home screen for Google TV and Android TV. Your apps, your consoles and what you were watching, without ads.">
 <meta property="og:title" content="La mia Home">
 <meta property="og:description" content="A calm, cinematic home screen for Google TV and Android TV. Open source.">
-<meta property="og:image" content="images/home.webp">
+<meta property="og:image" content="https://fabal98.github.io/la-mia-home/images/share.jpg">
+<meta property="og:url" content="https://fabal98.github.io/la-mia-home/">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#08090c">
+<link rel="preload" href="outfit.ttf" as="font" type="font/ttf" crossorigin>
 <style>
   @font-face { font-family: Outfit; src: url(outfit.ttf); font-weight: 100 900; font-display: swap; }
-  :root { --ground: #08090c; --raised: #14161d; --line: #262935; --text: #f4f5f8; --soft: #a9adba; }
+  @property --glow { syntax: "<color>"; inherits: true; initial-value: #1f55d8; }
+  :root { --ground: #08090c; --ink: #fff; --dark: #101116; --soft: #bcc0cd; --line: rgb(255 255 255 / .16); --row: rgb(255 255 255 / .105); --side: 17rem; --gap: clamp(1.75rem, 3.6vw, 3.25rem); --ease: cubic-bezier(.16, 1, .3, 1); color-scheme: dark; accent-color: #fff; scrollbar-color: #4a4e5c var(--ground); }
   * { box-sizing: border-box; margin: 0; }
-  html { scroll-behavior: smooth; }
-  body { background: var(--ground); color: var(--text); font: 400 1.0625rem/1.6 Outfit, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  html { scroll-behavior: smooth; background: var(--ground); }
+  body { color: var(--ink); font: 400 1.0625rem/1.55 Outfit, system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: clip; }
+  ::selection { background: #fff; color: var(--dark); }
   img { display: block; width: 100%; height: auto; }
-  a { color: inherit; }
-  :focus-visible { outline: 3px solid #fff; outline-offset: 4px; border-radius: 8px; }
-  .wrap { width: min(1120px, 100% - 2.5rem); margin-inline: auto; }
-  header { display: flex; justify-content: space-between; align-items: center; padding: 1.5rem 0; }
-  header strong { font-weight: 600; font-size: 1.125rem; }
-  nav { display: flex; gap: 1.5rem; }
-  header a { text-decoration: none; color: var(--soft); }
-  header a:hover { color: var(--text); }
-  h1 { font-size: clamp(2.5rem, 7vw, 4.75rem); font-weight: 600; line-height: 1.04; letter-spacing: -.03em; max-width: 13ch; text-wrap: balance; }
-  h2 { font-size: clamp(1.75rem, 4vw, 2.5rem); font-weight: 600; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
-  h3 { font-size: 1.3125rem; font-weight: 600; }
-  p { color: var(--soft); max-width: 62ch; }
-  .hero { padding: clamp(2.5rem, 8vw, 6rem) 0 3rem; }
-  .hero p { font-size: 1.25rem; margin: 1.5rem 0 2rem; max-width: 46ch; }
-  .actions { display: flex; flex-wrap: wrap; gap: .75rem; }
-  .button { padding: .8rem 1.6rem; border-radius: 999px; text-decoration: none; font-weight: 500; border: 1px solid #3a3e4c; transition: background .15s, color .15s; }
-  .button.main, .button:hover { background: #fff; color: #101116; border-color: #fff; }
-  .screen { border-radius: clamp(10px, 1.6vw, 20px); overflow: hidden; border: 1px solid var(--line); background: #000; }
-  section { padding: clamp(3.5rem, 9vw, 7rem) 0 0; }
-  section > p { margin: .9rem 0 2rem; }
+  a { color: inherit; text-underline-offset: .22em; text-decoration-thickness: 1px; }
+  :focus-visible { outline: 3px solid #fff; outline-offset: 4px; }
+  .i { width: 1.45rem; height: 1.45rem; flex: none; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; }
+  .skip { position: absolute; left: 1rem; top: -4rem; background: #fff; color: var(--dark); padding: .7rem 1.2rem; border-radius: 1rem; z-index: 5; }
+  .skip:focus { top: 1rem; }
+  /* The light of the room: it takes the colour of the picture that is shown. */
+  .glow { position: fixed; inset: 0; z-index: -1; --glow: #1f55d8; transition: --glow .7s var(--ease);
+    background: radial-gradient(62rem 48rem at 90% 3rem, color-mix(in oklab, var(--glow) 58%, transparent), transparent 72%), radial-gradient(52rem 34rem at 0% 100%, color-mix(in oklab, var(--glow) 28%, transparent), transparent 74%); }
+  .wrap { width: min(82rem, 100% - clamp(2.5rem, 9vw, 9rem)); margin-inline: auto; }
+  header { display: flex; justify-content: space-between; align-items: center; padding: 1.5rem 0 0; }
+  header strong { font-weight: 600; font-size: 1.1875rem; }
+  nav { display: flex; gap: 1.75rem; }
+  nav a { text-decoration: none; color: #d6d9e2; padding: .4rem 0; }
+  nav a:hover { color: #fff; text-decoration: underline; }
+  h1 { font-size: clamp(2.6rem, 5.2vw, 4.5rem); font-weight: 600; line-height: 1.05; letter-spacing: -.03em; margin: clamp(1.5rem, 3.4vh, 2.5rem) 0 clamp(1.5rem, 3.6vh, 2.5rem); text-wrap: balance; }
+  .what { margin: calc(clamp(1.5rem, 3.6vh, 2.5rem) * -1 + .8rem) 0 clamp(1.4rem, 3.2vh, 2.2rem); font-size: 1.25rem; color: #d6d9e2; }
+  .hello { margin: 0 auto 0 1.4rem; color: var(--soft); font-variant-numeric: tabular-nums; }
+  .quiet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .lead { margin: -1rem 0 1.5rem; color: var(--soft); font-size: 1.125rem; }
+  h2 { font-size: 1.875rem; font-weight: 600; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
+  h3 { font-size: 1.25rem; font-weight: 600; }
 
-  .compare { position: relative; --cut: 50%; aspect-ratio: 16 / 9; touch-action: pan-y; }
+  .hero, .part { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); gap: var(--gap); align-items: start; }
+  .menu, .tabs { position: relative; }
+  .item { display: flex; align-items: center; gap: .95rem; width: 100%; min-height: 3.1rem; margin-bottom: .3rem; padding: 0 1.1rem; border-radius: 1rem; color: var(--soft); font-weight: 500; text-decoration: none; position: relative; transition: color .16s, background .16s; }
+  .item:hover { color: #fff; background: var(--row); }
+  .item[aria-selected="true"] { color: var(--dark); background: none; }
+  .bar { position: absolute; inset: 0 0 auto; height: 3.1rem; border-radius: 1rem; background: #fff; transition: transform .42s var(--ease); }
+  .jumps { margin-top: .7rem; padding-top: 1rem; border-top: 1px solid var(--line); }
+  .hint { margin-top: 1rem; padding-left: 1.1rem; font-size: .9375rem; color: #a3a8b7; }
+  .sheet { position: relative; width: min(100%, max(38rem, (100svh - 20.5rem) * 1.7778)); }
+  .stage { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 1.35rem; background: #000; box-shadow: 0 0 0 1px var(--line), 0 2.2rem 5rem rgb(0 0 0 / .5); }
+  .stage img { position: absolute; inset: 0; height: 100%; object-fit: cover; }
+  /* Particles drift only where the picture has its drawing, never over the writing. */
+  .fx { position: absolute; z-index: 1; left: 44%; top: 0; width: 56%; height: 64%; pointer-events: none; opacity: 0; transition: opacity .6s; mask: linear-gradient(90deg, transparent, #000 22%), linear-gradient(#000 78%, transparent); mask-composite: intersect; }
+  .fx.snow { left: 0; width: 100%; height: 100%; mask: none; }
+  .sky { position: absolute; left: 0; top: 0; width: 100%; height: 100svh; mask: linear-gradient(#000 75%, transparent); z-index: -1; pointer-events: none; opacity: 0; transition: opacity 1.2s; }
+  .fx.run, .sky.run { opacity: 1; }
+  /* The first picture switches on like a television, once. */
+  html:not(.warm) #p-home .stage { animation: on .95s var(--ease) both; }
+  html:not(.warm) .glow { animation: dawn 1.3s ease-out both; }
+  @keyframes on { 0% { clip-path: inset(49.7% 32% round 1rem); filter: brightness(3); } 32% { clip-path: inset(49.7% 0 round 1rem); filter: brightness(3); } 100% { clip-path: inset(0 round 1.35rem); filter: brightness(1); } }
+  @keyframes dawn { from { opacity: .15; } }
+  .stage img.new { animation: arrive .55s var(--ease); }
+  @keyframes arrive { from { opacity: 0; transform: scale(1.025); filter: blur(6px); } }
+  .words { margin-top: 1.35rem; min-height: 4.7em; max-width: 34rem; padding-right: 1rem; color: #d6d9e2; }
+  .js .words { width: calc(100% - 15rem); }
+  .panel + .panel { margin-top: 3rem; }
+  .js .panel { margin: 0; } .js .panel[hidden] { display: none; }
+  .go { margin-top: 1.5rem; }
+  .js .go { position: absolute; right: 0; margin: 0; top: calc(100cqw * .5625 + 1.35rem); }
+  .js .sheet { container-type: inline-size; }
+  .tiles { display: flex; gap: .9rem; margin-top: 1.1rem; }
+  .tile { flex: 0 1 10.5rem; min-width: 0; padding: 0; border: 0; background: none; color: var(--soft); font: 400 .9375rem/1.3 Outfit, sans-serif; text-align: left; cursor: pointer; }
+  .tile img { border-radius: .85rem; box-shadow: 0 0 0 1px var(--line); transition: transform .2s var(--ease), box-shadow .2s; }
+  .tile span { display: block; margin-top: .7rem; }
+  .tile:hover img { transform: scale(1.03); }
+  .tile:hover, .tile[aria-pressed="true"] { color: #fff; }
+  .tile[aria-pressed="true"] img { box-shadow: 0 0 0 3px #fff, 0 .8rem 1.8rem color-mix(in oklab, var(--tint, #1f55d8) 70%, transparent); transform: scale(1.03); }
+  .tile:focus-visible { outline: none; } .tile:focus-visible img { outline: 3px solid #fff; outline-offset: 5px; }
+  html:not(.js) .tiles, html:not(.js) .hint { display: none; }
+
+  .pill { display: inline-block; padding: .82rem 1.6rem; border-radius: 99px; border: 1px solid rgb(255 255 255 / .22); background: rgb(58 61 72 / .72); color: #fff; font: 500 1.0625rem/1.3 Outfit, sans-serif; text-decoration: none; cursor: pointer; transition: transform .16s var(--ease), background .16s, color .16s; }
+  .pill.main, .pill:hover { background: #fff; border-color: #fff; color: var(--dark); }
+  .pill:hover { transform: scale(1.05); } .pill:active { transform: scale(.98); }
+
+  .full { padding-top: clamp(5rem, 11vw, 8.5rem); }
+  .full h2 { font-size: clamp(2rem, 4.2vw, 3.25rem); letter-spacing: -.03em; margin-bottom: 1.75rem; }
+  .compare { position: relative; --cut: 50%; aspect-ratio: 16 / 9; touch-action: pan-y; overflow: hidden; border-radius: 1.6rem; box-shadow: 0 0 0 1px var(--line); }
   .compare img { position: absolute; inset: 0; height: 100%; object-fit: cover; }
   .compare .old { clip-path: inset(0 calc(100% - var(--cut)) 0 0); }
-  .compare::after { content: ""; position: absolute; inset: 0 auto 0 var(--cut); width: 3px; margin-left: -1.5px; background: #fff; pointer-events: none; }
-  .compare input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: ew-resize; margin: 0; }
+  .compare i { position: absolute; inset: 0 auto 0 var(--cut); width: 3px; margin-left: -1.5px; background: #fff; pointer-events: none; }
+  .compare i svg { position: absolute; left: 50%; top: 50%; width: 3.25rem; height: 3.25rem; padding: .85rem; margin: -1.625rem; border-radius: 50%; background: #fff; fill: none; stroke: var(--dark); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  .compare input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: ew-resize; margin: 0; z-index: 1; }
   .compare:has(:focus-visible) { outline: 3px solid #fff; outline-offset: 4px; }
-  .names { display: flex; justify-content: space-between; margin-top: .9rem; color: var(--soft); font-size: .9375rem; }
+  .names { display: flex; justify-content: space-between; margin-top: 1rem; color: var(--soft); }
 
-  .row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(1.5rem, 4vw, 3.5rem); align-items: center; margin-top: clamp(2.5rem, 6vw, 4.5rem); }
-  .row:nth-of-type(even) .screen { order: -1; }
-  .row:nth-of-type(even) { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
-  .row p { margin-top: .6rem; }
-  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.75rem, 2vw, 1.5rem); }
-  .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: clamp(2rem, 4vw, 3rem); }
-  .ask { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
-  .ask > div { display: flex; flex-direction: column; align-items: flex-start; gap: 1rem; }
-  .ask pre { white-space: pre-wrap; overflow-wrap: anywhere; width: 100%; flex: 1; }
-  button.button { background: none; color: inherit; font: inherit; font-weight: 500; cursor: pointer; }
-  pre { background: var(--raised); border: 1px solid var(--line); border-radius: 16px; padding: 1.35rem 1.5rem; overflow-x: auto; font: 400 .9375rem/1.75 ui-monospace, Menlo, Consolas, monospace; color: #dfe3ee; }
-  .facts { list-style: none; padding: 0; margin-top: 2rem; border-top: 1px solid var(--line); }
-  .facts li { display: grid; grid-template-columns: 12rem 1fr; gap: 1rem; padding: 1.1rem 0; border-bottom: 1px solid var(--line); color: var(--soft); }
-  .facts b { color: var(--text); font-weight: 500; }
-  footer { margin-top: clamp(4rem, 10vw, 7rem); border-top: 1px solid var(--line); padding: 2rem 0 3rem; font-size: .875rem; }
-  footer p { font-size: .875rem; margin-bottom: .75rem; max-width: 80ch; }
-  @media (max-width: 760px) {
-    .grid, .grid.three, .ask { grid-template-columns: minmax(0, 1fr); }
-    .row, .row:nth-of-type(even) { grid-template-columns: minmax(0, 1fr); }
-    .row:nth-of-type(even) .screen { order: 0; }
-    .facts li { grid-template-columns: 1fr; gap: .2rem; }
+  .part { padding-top: clamp(5rem, 10vw, 8rem); scroll-margin-top: -2rem; }
+  .side p { margin-top: .9rem; color: var(--soft); }
+  .side ol { margin-top: 1rem; padding-left: 1.2rem; color: #d6d9e2; } .side li { padding-left: .3rem; margin-top: .4rem; } .side li::marker { color: #fff; font-weight: 600; }
+  .prompts { display: grid; gap: 1rem; }
+  .prompt { padding: clamp(1.4rem, 2.6vw, 2.1rem); border-radius: 1.35rem; background: linear-gradient(100deg, rgb(255 255 255 / .09), rgb(120 136 220 / .2)); box-shadow: inset 0 0 0 1px var(--line); }
+  .prompt p { margin: .7rem 0 1.4rem; font-size: 1.1875rem; line-height: 1.55; max-width: 60ch; color: #e4e6ee; overflow-wrap: anywhere; }
+  pre { margin-bottom: 1.4rem; padding: 1.5rem 1.7rem; border-radius: 1.35rem; background: #13151c; box-shadow: inset 0 0 0 1px var(--line); overflow-x: auto; font: 400 .9375rem/1.8 ui-monospace, Menlo, Consolas, monospace; color: #dfe3ee; }
+  code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .92em; }
+  .rows { list-style: none; padding: 0; display: grid; gap: .6rem; }
+  .row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1.2rem; align-items: center; padding: 1rem 1.45rem; border-radius: 1.1rem; background: linear-gradient(100deg, rgb(255 255 255 / .115), rgb(140 150 210 / .15)); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .13); }
+  .row b { display: block; font-weight: 500; font-size: 1.125rem; }
+  .row span { display: block; color: #c9cdd9; font-size: 1rem; line-height: 1.45; }
+  .row em { font-style: normal; font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
+  .last .pill { margin-top: 1.6rem; }
+  footer { margin-top: clamp(5rem, 10vw, 8rem); padding: 1.75rem 0 3rem; border-top: 1px solid var(--line); }
+  footer p { font-size: .9375rem; color: #a3a8b7; margin-bottom: .75rem; max-width: 74ch; }
+
+  @media (max-width: 860px) {
+    .wrap { width: calc(100% - 2.5rem); }
+    nav { gap: 1.1rem; }
+    .hero, .part { grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
+    .sheet { width: 100%; }
+    .jumps, .hint, .hello { display: none; }
+    .what { font-size: 1.125rem; }
+    .tabs { display: flex; gap: .3rem; overflow-x: auto; margin: -.6rem -1.25rem; padding: .6rem 1.25rem; scrollbar-width: none; }
+    .tabs::-webkit-scrollbar { display: none; }
+    .item { width: auto; flex: none; gap: .6rem; margin: 0; min-height: 2.9rem; }
+    .bar { display: none; } .item[aria-selected="true"] { background: #fff; }
+    .stage { border-radius: 1rem; }
+    .words, .js .words { width: auto; min-height: 0; padding: 0; margin-top: 1.1rem; }
+    .js .sheet { container-type: normal; display: flex; flex-direction: column; }
+    .js .go { position: static; align-self: flex-start; margin-top: 1.2rem; }
+    .js .panel:not([hidden]) { display: contents; } .js .go { order: 1; } .js .tiles { order: 2; }
+    .panel .tiles { overflow-x: auto; margin: .6rem -1.25rem 0; padding: .6rem 1.25rem .4rem; scrollbar-width: none; }
+    .tile { flex: 0 0 8.6rem; }
+    .row { grid-template-columns: auto minmax(0, 1fr); padding: 1rem 1.15rem; align-items: start; }
+    .row em { grid-column: 2; text-align: left; margin-top: -.75rem; }
+    .compare { border-radius: 1rem; }
+    .glow { background: radial-gradient(30rem 32rem at 95% 5rem, color-mix(in oklab, var(--glow) 58%, transparent), transparent 74%), radial-gradient(26rem 24rem at 0% 100%, color-mix(in oklab, var(--glow) 26%, transparent), transparent 74%); }
   }
-  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before { transition: none !important; animation: none !important; } .fx, .sky { display: none; } }
 </style>
 </head>
 <body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-home" viewBox="0 0 24 24"><path d="M4,11L12,4L20,11M6,9.5V20H18V9.5M10,20V14H14V20" stroke-width="1.8"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><path d="M10.5,4A6.5,6.5 0,1 1,10.5 17A6.5,6.5 0,1 1,10.5 4M15.5,15.5L20,20" stroke-width="1.8"/></symbol><symbol id="i-gamepad" viewBox="0 0 24 24"><path d="M7,7H17A5,5 0,0 1,22 12V15A2.5,2.5 0,0 1,17.5 16.5L16,14.5H8L6.5,16.5A2.5,2.5 0,0 1,2 15V12A5,5 0,0 1,7 7M8,9.5V12.5M6.5,11H9.5M15.5,11H16.5" stroke-width="1.8"/></symbol><symbol id="i-ball" viewBox="0 0 24 24"><path d="M3.8,12a8.2,8.2 0,1 0,16.4 0a8.2,8.2 0,1 0,-16.4 0M12,8.6l3.3,2.4l-1.3,3.9h-4l-1.3,-3.9zM12,8.6V4M15.3,11l4.4,-1.4M14,14.9l2.7,3.7M10,14.9l-2.7,3.7M8.7,11l-4.4,-1.4" stroke-width="1.7"/></symbol><symbol id="i-landscape" viewBox="0 0 24 24"><path d="M3,18.5l6,-9l4,5.6l2.4,-3.2L21,18.5zM16.4,6.8a1.6,1.6 0,1 0,3.2 0a1.6,1.6 0,1 0,-3.2 0" stroke-width="1.7"/></symbol><symbol id="i-apps" viewBox="0 0 24 24"><path d="M4,4H10V10H4ZM14,4H20V10H14ZM4,14H10V20H4ZM14,14H20V20H14Z" stroke-width="1.8"/></symbol><symbol id="i-tv" viewBox="0 0 24 24"><path d="M5,5h14a2,2 0,0 1,2 2v8a2,2 0,0 1,-2 2H5a2,2 0,0 1,-2 -2V7a2,2 0,0 1,2 -2zM8.5,20h7" stroke-width="1.7"/></symbol><symbol id="i-input" viewBox="0 0 24 24"><path d="M13,4H20V20H13M4,12H15M11,8L15,12L11,16" stroke-width="1.8"/></symbol><symbol id="i-settings" viewBox="0 0 24 24"><path d="M4,7H13M17,7H20M4,17H7M11,17H20M15,5A2,2 0,1 1,15 9A2,2 0,1 1,15 5M9,15A2,2 0,1 1,9 19A2,2 0,1 1,9 15" stroke-width="1.8"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12,2 L20,5 V11 C20,16.2 16.7,20.4 12,22 C7.3,20.4 4,16.2 4,11 V5 Z M10.9,16 L16.6,10.3 L15.2,8.9 L10.9,13.2 L8.8,11.1 L7.4,12.5 Z" stroke="none" fill="currentColor"/></symbol><symbol id="i-timer" viewBox="0 0 24 24"><path d="M20,14.2A8.2,8.2 0,1 1,9.8 4a6.6,6.6 0,0 0,10.2 10.2zM15.5,4h4.5l-4.5,5h4.5" stroke-width="1.7"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><path d="M12,3.2a2.8,2.8 0,0 1,2.8 2.8v5.4a2.8,2.8 0,0 1,-5.6 0V6A2.8,2.8 0,0 1,12 3.2zM6,11.2a6,6 0,0 0,12 0M12,17.4V20.8M9,20.8h6" stroke-width="1.7"/></symbol></svg>
+<a class="skip" href="#main">Skip to content</a>
+<div class="glow" aria-hidden="true"></div>
+<canvas class="sky" aria-hidden="true"></canvas>
+<p class="quiet" role="status" id="said"></p>
 <div class="wrap">
   <header>
-    <strong>La mia Home</strong>
-    <nav><a href="#install">Install</a><a href="#back">Go back</a><a href="https://github.com/fabal98/la-mia-home">GitHub</a></nav>
+    <strong>La mia Home</strong><span class="hello" id="hello"></span>
+    <nav aria-label="Page"><a href="#ai">Install</a><a href="#back">Remove</a><a href="https://github.com/fabal98/la-mia-home">GitHub</a></nav>
   </header>
-
-  <main>
+  <main id="main">
+    <h1>Your TV, without the noise.</h1>
+    <p class="what">La mia Home is a free, open source home screen for Google TV and Android TV.</p>
     <div class="hero">
-      <h1>Your TV, without the noise.</h1>
-      <p>La mia Home is an open source home screen for Google TV and Android TV. It shows your apps, your consoles and what you were watching. Nothing else.</p>
-      <div class="actions">
-        <a class="button main" href="#install">Install it</a>
-        <a class="button" href="#ai">Let your AI do it</a>
-        <a class="button" href="https://github.com/fabal98/la-mia-home">View the code</a>
+      <div class="menu">
+        <div class="tabs">
+        <a class="item" id="tab-home" href="#p-home"><svg class="i" aria-hidden="true"><use href="#i-home"/></svg><span>Home screen</span></a>
+        <a class="item" id="tab-watching" href="#p-watching"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><span>Films and series</span></a>
+        <a class="item" id="tab-consoles" href="#p-consoles"><svg class="i" aria-hidden="true"><use href="#i-gamepad"/></svg><span>Consoles</span></a>
+        <a class="item" id="tab-match" href="#p-match"><svg class="i" aria-hidden="true"><use href="#i-ball"/></svg><span>Match day</span></a>
+        <a class="item" id="tab-screensaver" href="#p-screensaver"><svg class="i" aria-hidden="true"><use href="#i-landscape"/></svg><span>Screensaver</span></a>
+        </div>
+        <div class="jumps">
+          <a class="item" href="#ai"><svg class="i" aria-hidden="true"><use href="#i-apps"/></svg><span>Install with AI help</span></a>
+          <a class="item" href="#back"><svg class="i" aria-hidden="true"><use href="#i-tv"/></svg><span>Back to Google TV</span></a>
+        </div>
+        <p class="hint">Use the arrow keys, like on the remote.</p>
+      </div>
+      <div class="sheet">
+        <section class="panel" id="p-home" aria-labelledby="tab-home" data-glow="#1f55d8">
+          <div class="stage"><img src="images/home.webp" srcset="images/medium/home.webp 1000w, images/home.webp 1920w" sizes="(max-width: 860px) 100vw, 62rem" width="1920" height="1080" alt="A PlayStation 5 is switched on and stands first in the row of apps" fetchpriority="high"></div>
+          <p class="words">Your apps, your consoles and what you were watching. No ads, nothing else. Every app brings its own picture.</p>
+          <div class="tiles" role="group" aria-label="Pictures of Home screen"><button type="button" class="tile" data-src="images/home.webp" data-alt="A PlayStation 5 is switched on and stands first in the row of apps" data-glow="#1f55d8" data-fx="bubbles" aria-pressed="true"><img src="images/small/home.webp" width="320" height="180" alt="" loading="lazy"><span>PlayStation 5</span></button><button type="button" class="tile" data-src="images/home-app.webp" data-alt="Netflix selected, with film reels in red light" data-glow="#a3161f" data-fx="bubbles" aria-pressed="false"><img src="images/small/home-app.webp" width="320" height="180" alt="" loading="lazy"><span>Netflix</span></button><button type="button" class="tile" data-src="images/app-crunchyroll.webp" data-alt="Crunchyroll selected, with a red torii gate in front of a large sun" data-glow="#b4510f" data-fx="petals" aria-pressed="false"><img src="images/small/app-crunchyroll.webp" width="320" height="180" alt="" loading="lazy"><span>Crunchyroll</span></button><button type="button" class="tile" data-src="images/app-dazn.webp" data-alt="DAZN selected, with a football above a green field" data-glow="#55691a" data-fx="" aria-pressed="false"><img src="images/small/app-dazn.webp" width="320" height="180" alt="" loading="lazy"><span>DAZN</span></button><button type="button" class="tile" data-src="images/app-spotify.webp" data-alt="Spotify selected, with a green equalizer" data-glow="#0f7a44" data-fx="" aria-pressed="false"><img src="images/small/app-spotify.webp" width="320" height="180" alt="" loading="lazy"><span>Spotify</span></button></div>
+        </section>
+        <section class="panel" id="p-watching" aria-labelledby="tab-watching" data-glow="#8a4a22">
+          <div class="stage"><img src="images/continue-watching.webp" srcset="images/medium/continue-watching.webp 1000w, images/continue-watching.webp 1920w" sizes="(max-width: 860px) 100vw, 62rem" width="1920" height="1080" alt="Continue watching, with the film Sintel selected" loading="lazy"></div>
+          <p class="words">Pick up where you stopped, in one row for the apps that share it. Search once and see which of your apps has a film.</p>
+          <div class="tiles" role="group" aria-label="Pictures of Films and series"><button type="button" class="tile" data-src="images/continue-watching.webp" data-alt="Continue watching, with the film Sintel selected" data-glow="#8a4a22" data-fx="" aria-pressed="true"><img src="images/small/continue-watching.webp" width="320" height="180" alt="" loading="lazy"><span>Continue watching</span></button><button type="button" class="tile" data-src="images/film-page.webp" data-alt="Page of the film Sintel with poster, story, rating and cast" data-glow="#7a3f1f" data-fx="" aria-pressed="false"><img src="images/small/film-page.webp" width="320" height="180" alt="" loading="lazy"><span>A film</span></button><button type="button" class="tile" data-src="images/search.webp" data-alt="Search page with suggestions above the keyboard" data-glow="#38406e" data-fx="" aria-pressed="false"><img src="images/small/search.webp" width="320" height="180" alt="" loading="lazy"><span>Search</span></button></div>
+        </section>
+        <section class="panel" id="p-consoles" aria-labelledby="tab-consoles" data-glow="#1f55d8">
+          <div class="stage"><img src="images/hdmi-menu.webp" srcset="images/medium/hdmi-menu.webp 1000w, images/hdmi-menu.webp 1920w" sizes="(max-width: 860px) 100vw, 62rem" width="1920" height="1080" alt="Menu with a PlayStation 5 on HDMI 1 and a Switch 2 on HDMI 2" loading="lazy"></div>
+          <p class="words">Switch on a console and it moves to the front. The menu calls it by its name, not by its socket. The games on the news page are invented for the picture.</p>
+          <div class="tiles" role="group" aria-label="Pictures of Consoles"><button type="button" class="tile" data-src="images/hdmi-menu.webp" data-alt="Menu with a PlayStation 5 on HDMI 1 and a Switch 2 on HDMI 2" data-glow="#1f55d8" data-fx="" aria-pressed="true"><img src="images/small/hdmi-menu.webp" width="320" height="180" alt="" loading="lazy"><span>HDMI inputs</span></button><button type="button" class="tile" data-src="images/app-switch.webp" data-alt="Switch 2 selected, with a game console in red and blue light" data-glow="#a0263a" data-fx="bubbles" aria-pressed="false"><img src="images/small/app-switch.webp" width="320" height="180" alt="" loading="lazy"><span>Switch 2</span></button><button type="button" class="tile" data-src="images/console-page.webp" data-alt="News page of the PlayStation 5 with invented games" data-glow="#2a4bb0" data-fx="" aria-pressed="false"><img src="images/small/console-page.webp" width="320" height="180" alt="" loading="lazy"><span>What is new</span></button></div>
+        </section>
+        <section class="panel" id="p-match" aria-labelledby="tab-match" data-glow="#565d70">
+          <div class="stage"><img src="images/goal.webp" srcset="images/medium/goal.webp 1000w, images/goal.webp 1920w" sizes="(max-width: 860px) 100vw, 62rem" width="1920" height="1080" alt="Home screen during a match, with the message Goal, Bologna 1, Juventus 2" loading="lazy"></div>
+          <p class="words">Your team’s next match, the live score, and a short message when a goal is scored. Watching later? Hide the score. The 1–2 here is an example.</p>
+          <div class="tiles" role="group" aria-label="Pictures of Match day"><button type="button" class="tile" data-src="images/goal.webp" data-alt="Home screen during a match, with the message Goal, Bologna 1, Juventus 2" data-glow="#565d70" data-fx="" aria-pressed="true"><img src="images/small/goal.webp" width="320" height="180" alt="" loading="lazy"><span>A goal</span></button><button type="button" class="tile" data-src="images/match-page.webp" data-alt="Page of a finished match with scorers and the table" data-glow="#46507a" data-fx="" aria-pressed="false"><img src="images/small/match-page.webp" width="320" height="180" alt="" loading="lazy"><span>The match</span></button><button type="button" class="tile" data-src="images/match-details.webp" data-alt="Statistics, line-ups and the next matches" data-glow="#46507a" data-fx="" aria-pressed="false"><img src="images/small/match-details.webp" width="320" height="180" alt="" loading="lazy"><span>Line-ups</span></button></div>
+        </section>
+        <section class="panel" id="p-screensaver" aria-labelledby="tab-screensaver" data-glow="#7a4a86">
+          <div class="stage"><img src="images/screensaver.webp" srcset="images/medium/screensaver.webp 1000w, images/screensaver.webp 1920w" sizes="(max-width: 860px) 100vw, 62rem" width="1920" height="1080" alt="Clock over mountains and a lake at dusk with a five day forecast" loading="lazy"></div>
+          <p class="words">Painted landscapes follow the real weather, the sun and the moon where you live. When it snows outside, it snows here.</p>
+          <div class="tiles" role="group" aria-label="Pictures of Screensaver"><button type="button" class="tile" data-src="images/screensaver.webp" data-alt="Clock over mountains and a lake at dusk with a five day forecast" data-glow="#7a4a86" data-fx="" aria-pressed="true"><img src="images/small/screensaver.webp" width="320" height="180" alt="" loading="lazy"><span>Dusk</span></button><button type="button" class="tile" data-src="images/screensaver-north.webp" data-alt="Northern lights over snowy mountains" data-glow="#1c5f8c" data-fx="" aria-pressed="false"><img src="images/small/screensaver-north.webp" width="320" height="180" alt="" loading="lazy"><span>Northern lights</span></button><button type="button" class="tile" data-src="images/screensaver-snow.webp" data-alt="A forest while it snows" data-glow="#436274" data-fx="snow" aria-pressed="false"><img src="images/small/screensaver-snow.webp" width="320" height="180" alt="" loading="lazy"><span>Snow</span></button><button type="button" class="tile" data-src="images/screensaver-sea.webp" data-alt="A lighthouse by the sea at sunset" data-glow="#9a4a5c" data-fx="" aria-pressed="false"><img src="images/small/screensaver-sea.webp" width="320" height="180" alt="" loading="lazy"><span>By the sea</span></button></div>
+        </section>
+        <a class="pill main go" href="#ai">Install with AI help</a>
       </div>
     </div>
-    <div class="screen"><img src="images/home.webp" width="1920" height="1080" alt="Home screen with a PlayStation 5 switched on, a row of apps, the time and the next match"></div>
 
-    <section>
-      <h2>Before and after</h2>
-      <p>The same TV with its original home screen, and with this one. Drag to compare. The account letter and the last watched title are hidden.</p>
-      <div class="screen compare" id="compare">
-        <img src="images/home-app.webp" width="1920" height="1080" alt="La mia Home with Netflix selected">
-        <img class="old" src="images/before.webp" width="1920" height="1080" alt="The original Google TV home screen">
+    <section class="full" id="compare-section">
+      <h2>The same TV, before and after</h2>
+      <p class="lead">Drag the line to compare.</p>
+      <div class="compare" id="compare">
+        <img loading="lazy" src="images/home-app.webp" srcset="images/medium/home-app.webp 1000w, images/home-app.webp 1920w" sizes="90vw" width="1920" height="1080" alt="La mia Home with Netflix selected">
+        <img loading="lazy" class="old" src="images/before.webp" srcset="images/medium/before.webp 1000w, images/before.webp 1920w" sizes="90vw" width="1920" height="1080" alt="The original Google TV home screen">
         <input type="range" min="0" max="100" value="50" aria-label="Show more of the original or of the new home screen">
+        <i aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5M15 7l5 5-5 5"/></svg></i>
       </div>
       <div class="names"><span>Google TV</span><span>La mia Home</span></div>
     </section>
 
-    <section>
-      <h2>Every app has its own picture</h2>
-      <p>Drawn for this project in Full HD. One switch lets the background move gently.</p>
-      <div class="grid">
-        <div class="screen"><img loading="lazy" src="images/app-switch.webp" width="1920" height="1080" alt="Switch 2 selected, with a game console floating in red and blue light"></div>
-        <div class="screen"><img loading="lazy" src="images/app-crunchyroll.webp" width="1920" height="1080" alt="Crunchyroll selected, with a red torii gate in front of a large sun"></div>
-        <div class="screen"><img loading="lazy" src="images/app-dazn.webp" width="1920" height="1080" alt="DAZN selected, with a football above a neon ring"></div>
-        <div class="screen"><img loading="lazy" src="images/app-spotify.webp" width="1920" height="1080" alt="Spotify selected, with an equalizer made of green glass"></div>
-      </div>
+    <section class="part" id="ai">
+      <div class="side"><h2>Install with AI help</h2><p>You do not have to be a programmer. You need a computer in the same network as the TV, and an AI assistant that can run commands on that computer, such as Claude Code, Codex, Cursor or Gemini CLI. A chat in the browser is not enough.</p><ol><li>Copy the text.</li><li>Paste it into the assistant.</li><li>Follow along. It asks before it changes a setting on your TV.</li></ol></div>
+      <div class="prompts"><div class="prompt"><h3>Put La mia Home on my TV</h3><p>Clone https://github.com/fabal98/la-mia-home and read AGENTS.md and .claude/skills/install-on-tv/SKILL.md. Then install the app on my TV with me, step by step. I am not a programmer. Ask before you change anything on the TV besides installing the app.</p><button type="button" class="pill copy main">Copy the install text</button></div><div class="prompt"><h3>Build my own home screen from it</h3><p>Clone https://github.com/fabal98/la-mia-home and read AGENTS.md and .claude/skills/make-your-own/SKILL.md. I want my own TV home screen, with this one as an example. Ask me what I like, and show me a picture before you build anything.</p><button type="button" class="pill copy">Copy the build text</button></div></div>
     </section>
 
-    <section>
-      <h2>Made for the remote and the sofa</h2>
-      <div class="row">
-        <div><h3>Pick up where you stopped</h3><p>Everything your apps share with the TV in one row, with a large picture, the story and a mark when a new episode is out.</p></div>
-        <div class="screen"><img loading="lazy" src="images/continue-watching.webp" width="1920" height="1080" alt="Continue watching, with the film Sintel selected"></div>
-      </div>
-      <div class="row">
-        <div><h3>Know where a film is</h3><p>Search once and see which of your apps has it, in your country or in others. One button opens it, another plays the trailer. Similar titles wait below, and your own list keeps what you want to see later.</p></div>
-        <div class="screen"><img loading="lazy" src="images/film-page.webp" width="1920" height="1080" alt="Page of the film Sintel with poster, story, rating and cast"></div>
-      </div>
-      <div class="row">
-        <div><h3>No idea what to watch?</h3><p>The search suggests kinds of films, finishes titles while you type, and shows what fits the series you are watching.</p></div>
-        <div class="screen"><img loading="lazy" src="images/search.webp" width="1920" height="1080" alt="Search page with suggestions above the keyboard"></div>
-      </div>
-      <div class="row">
-        <div><h3>Consoles belong here too</h3><p>Switch on a console and it moves to the front. The menu lists what is plugged in by name, not by socket number.</p></div>
-        <div class="screen"><img loading="lazy" src="images/hdmi-menu.webp" width="1920" height="1080" alt="Menu with a PlayStation 5 on HDMI 1 and a Switch 2 on HDMI 2"></div>
-      </div>
-      <div class="row">
-        <div><h3>What is new for your console</h3><p>News, the games of PlayStation Plus, what is just out and what comes next, for PlayStation 5 and Nintendo Switch. The games in this picture are invented.</p></div>
-        <div class="screen"><img loading="lazy" src="images/console-page.webp" width="1920" height="1080" alt="Page of the PlayStation 5 with two articles about PlayStation Plus"></div>
-      </div>
-      <div class="row">
-        <div><h3>Settings within reach</h3><p>Wi-Fi, picture, volume, sleep timer and a warmer light for the evening, all in one panel.</p></div>
-        <div class="screen"><img loading="lazy" src="images/quick-settings.webp" width="1920" height="1080" alt="Quick settings panel"></div>
-      </div>
-      <div class="row">
-        <div><h3>A screensaver that looks outside</h3><p>Painted landscapes follow the real weather, the sun and the moon where you live. When it snows outside, it snows here. Or show photos: your own, or the best of Wikimedia Commons by theme.</p></div>
-        <div class="screen"><img loading="lazy" src="images/screensaver.webp" width="1920" height="1080" alt="Clock over mountains and a lake at dusk with a five day forecast"></div>
-      </div>
-      <div class="grid three">
-        <div class="screen"><img loading="lazy" src="images/screensaver-north.webp" width="1920" height="1080" alt="Northern lights over snowy mountains"></div>
-        <div class="screen"><img loading="lazy" src="images/screensaver-snow.webp" width="1920" height="1080" alt="A forest while it snows"></div>
-        <div class="screen"><img loading="lazy" src="images/screensaver-sea.webp" width="1920" height="1080" alt="A lighthouse by the sea at sunset"></div>
-      </div>
-    </section>
-
-    <section>
-      <h2>Match day at home</h2>
-      <p>Your team's next match, a countdown on the day, the live score, and a short message when a goal is scored. If you watch it later, hide the score.</p>
-      <div class="screen"><img loading="lazy" src="images/goal.webp" width="1920" height="1080" alt="Home screen during a match, with the message Goal, Bologna 1, Juventus 2"></div>
-      <div class="grid" style="margin-top: clamp(.75rem, 2vw, 1.5rem)">
-        <div class="screen"><img loading="lazy" src="images/match-page.webp" width="1920" height="1080" alt="Page of a finished match with scorers and the table"></div>
-        <div class="screen"><img loading="lazy" src="images/match-details.webp" width="1920" height="1080" alt="Statistics, line-ups and the next matches"></div>
-      </div>
-    </section>
-
-    <section>
-      <h2>In your language, with your team</h2>
-      <p>English, Deutsch, Español, Français, Italiano, Nederlands and Português. Choose your football team from twelve leagues, or none.</p>
-      <div class="grid">
-        <div class="screen"><img loading="lazy" src="images/german.webp" width="1920" height="1080" alt="The home screen in German"></div>
-        <div class="screen"><img loading="lazy" src="images/team.webp" width="1920" height="1080" alt="Choosing a football team"></div>
-      </div>
-    </section>
-
-    <section>
-      <h2>In development</h2>
-      <p>3D pictures, a light look and other sports (Formula 1, tennis, NBA, NFL and NHL) are in the app already and can be switched on in the settings. They are not finished yet, so expect them to change.</p>
-      <div class="grid">
-        <div class="screen"><img loading="lazy" src="images/dev-3d.webp" width="1920" height="1080" alt="A 3D game console behind the Switch 2 tile"></div>
-        <div class="screen"><img loading="lazy" src="images/light-home.webp" width="1920" height="1080" alt="The home screen in the light look"></div>
-      </div>
-    </section>
-
-    <section id="ai">
-      <h2>Let your AI install it, or build your own</h2>
-      <p>The project comes with rules and two skills for AI assistants that work on your computer, such as Claude Code, Codex, Cursor or Gemini CLI. Paste one of these to begin.</p>
-      <div class="ask">
-        <div>
-          <h3>Install it for me</h3>
-<pre tabindex="0"><code>Clone https://github.com/fabal98/la-mia-home and read AGENTS.md and .claude/skills/install-on-tv/SKILL.md. Then install the app on my TV with me, step by step. I am not a programmer. Ask before you change anything on the TV besides installing the app.</code></pre>
-          <button class="button" type="button">Copy</button>
-        </div>
-        <div>
-          <h3>Help me make my own</h3>
-<pre tabindex="0"><code>Clone https://github.com/fabal98/la-mia-home and read AGENTS.md and .claude/skills/make-your-own/SKILL.md. I want my own TV home screen, with this one as an example. Ask me what I like, and show me a picture before you build anything.</code></pre>
-          <button class="button" type="button">Copy</button>
-        </div>
-      </div>
-    </section>
-
-    <section id="install">
-      <h2>Install</h2>
-      <p>You need JDK 17, the Android SDK and a TV with debugging turned on. The <a href="https://github.com/fabal98/la-mia-home#install">README</a> explains each step.</p>
-<pre tabindex="0"><code>git clone https://github.com/fabal98/la-mia-home.git
+    <section class="part" id="install">
+      <div class="side"><h2>Install it yourself</h2><p>For people who know the command line. You need JDK 17, the Android SDK and a TV with debugging turned on. The <a href="https://github.com/fabal98/la-mia-home#install">README</a> explains each step.</p></div>
+      <div>
+<pre tabindex="0" aria-label="Commands to install"><code>git clone https://github.com/fabal98/la-mia-home.git
 cd la-mia-home
 tools/tv-backup.sh
 ./gradlew assembleRelease
 adb install -r app/build/outputs/apk/release/app-release.apk</code></pre>
-      <ul class="facts">
-        <li><b>Safe to try</b><span>It is a normal app. No root, no changes to system software.</span></li>
-        <li><b>Private</b><span>No ads, no account, no analytics. The README lists every service it asks and what is sent.</span></li>
-        <li><b>Light</b><span>On the TV it was made for, it starts in about half a second and uses about 120 MB of memory.</span></li>
-        <li><b>Tested on</b><span>Only one real TV so far, a TCL 75C89L, and the Android TV emulator. Reports from other TVs are welcome.</span></li>
-        <li><b>Download</b><span>There is no ready-made app yet. You build it yourself, or let your AI do it.</span></li>
-        <li><b>Languages</b><span>Seven. The translations were made with an AI, and corrections are welcome.</span></li>
-      </ul>
+        <a class="pill" href="https://github.com/fabal98/la-mia-home">View the code on GitHub</a>
+      </div>
     </section>
 
-    <section id="back">
-      <h2>There is always a way back</h2>
-      <p>Google TV's own home screen is never removed. One switch in the settings gives it the Home button again. One command puts everything back as it was, after it has asked you.</p>
-<pre tabindex="0"><code># Save how things are now. Changes nothing.
-tools/tv-backup.sh
+    <section class="part" id="facts">
+      <div class="side"><h2>Good to know before you try</h2><p>This is a young project, made for one living room.</p></div>
+      <ul class="rows"><li class="row"><svg class="i" aria-hidden="true"><use href="#i-tv"/></svg><div><b>Tested on</b><span>A TCL 75C89L, and the Android TV emulator. Other TVs may look or work differently.</span></div><em>One real TV</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-input"/></svg><div><b>Ready-made app</b><span>You build it yourself, or with AI help.</span></div><em>Not yet</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg><div><b>Root or changed system</b><span>It is a normal app and leaves the TV’s own software alone.</span></div><em>Not needed</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg><div><b>Ads, account, analytics</b><span>The README lists every service it asks and what is sent.</span></div><em>None</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-timer"/></svg><div><b>Start</b><span>Measured on that one TV, with about 120 MB of memory in use.</span></div><em>About 0.5 s</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg><div><b>Languages</b><span>Translated with an AI. Corrections are welcome.</span></div><em>Seven</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-ball"/></svg><div><b>In development</b><span>3D pictures, a light look, Formula 1, tennis, NBA, NFL and NHL. You can switch them on, but expect changes.</span></div><em>Unfinished</em></li></ul>
+    </section>
 
-# The TV as it was before, without La mia Home
-tools/tv-restore.sh original
-
-# La mia Home with your own settings again
-tools/tv-restore.sh mine</code></pre>
-      <p style="margin-top: 1.5rem">You can do it with the remote only, too. The <a href="https://github.com/fabal98/la-mia-home/blob/main/RESTORE.md">restore guide</a> explains each step.</p>
+    <section class="part last" id="back">
+      <div class="side"><h2>There is always a way back</h2><p>Google TV’s own home screen is never removed. The <a href="https://github.com/fabal98/la-mia-home/blob/main/RESTORE.md">restore guide</a> explains each way, also with only the remote.</p></div>
+      <div><ul class="rows"><li class="row"><svg class="i" aria-hidden="true"><use href="#i-tv"/></svg><div><b>Just for a moment</b><span>Settings, TV, Go to Google TV.</span></div><em>Any time</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-home"/></svg><div><b>Google TV with the Home button again</b><span>Settings, TV, turn off “Always open La mia Home”.</span></div><em>One switch</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-input"/></svg><div><b>Everything as it was</b><span><code>tools/tv-restore.sh original</code> asks you, saves a backup, then removes the app.</span></div><em>One command</em></li></ul><a class="pill main" href="#ai">Install with AI help</a></div>
     </section>
   </main>
-
   <footer>
-    <p>MIT licence. The films shown are open films by Blender Studio (CC BY).</p>
+    <p>MIT licence. The films shown are open films by Blender Studio (CC BY). In “before and after”, the account letter and the last watched title are hidden.</p>
     <p>This product uses the TMDB API but is not endorsed or certified by TMDB. App, console and club names and logos are trademarks of their owners, who have no connection with this project.</p>
   </footer>
 </div>
 <script>
+  const $ = (s, a = document) => [...a.querySelectorAll(s)];
+  const narrow = matchMedia('(max-width: 860px)'), glow = $('.glow')[0], list = $('.tabs')[0];
+  const tabs = $('.tabs .item'), panels = $('.panel');
+  document.documentElement.classList.add('js');
+  document.getElementById('p-home').addEventListener('animationend', e => { if (e.animationName === 'on') document.documentElement.classList.add('warm'); });
+
+  // Good evening, as on the TV.
+  const hello = () => {
+    const now = new Date(), h = now.getHours();
+    document.getElementById('hello').textContent = `${h > 4 && h < 13 ? 'Good morning' : h > 12 && h < 18 ? 'Good afternoon' : 'Good evening'}, ${now.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
+  };
+  hello(); setInterval(hello, 15000);
+
+  // Petals, bubbles and snow. They rest when nobody can see them, and stay away with reduced motion.
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  function weather(canvas, many) {
+    const pen = canvas.getContext('2d'), any = (a, b) => a + Math.random() * (b - a);
+    let kind = '', bits = [], frame = 0, before = 0, w = 0, h = 0, seen = false;
+    const fresh = first => ({ x: any(-.05, 1.05), y: first ? Math.random() : kind === 'bubbles' ? 1.05 : -.05, d: any(.35, 1), turn: any(0, 6.3), spin: any(-1, 1), sway: any(0, 6.3), ring: Math.random() < .4 });
+    const fit = () => { const s = Math.min(devicePixelRatio || 1, 2); w = canvas.clientWidth; h = canvas.clientHeight; canvas.width = w * s; canvas.height = h * s; pen.setTransform(s, 0, 0, s, 0, 0); };
+    function draw(t) {
+      frame = 0;
+      const step = Math.min(.05, (t - before) / 1000 || 0); before = t;
+      pen.clearRect(0, 0, w, h);
+      const unit = kind === 'snow' ? 1 : w / 560;
+      for (const [n, b] of bits.entries()) {
+        const speed = kind === 'petals' ? .045 : kind === 'snow' ? 34 / h : -.022;
+        b.y += speed * b.d * step; b.sway += step * .7; b.turn += b.spin * step;
+        b.x += (kind === 'petals' ? -.03 * b.d : Math.sin(b.sway) * (kind === 'snow' ? 9 / w : .004)) * step;
+        if (b.y > 1.07 || b.y < -.07 || b.x < -.08) bits[n] = fresh(false);
+        const x = b.x * w, y = b.y * h;
+        pen.globalAlpha = kind === 'petals' ? .55 + b.d * .4 : .25 + b.d * .5;
+        if (kind === 'petals') {
+          pen.save(); pen.translate(x, y); pen.rotate(b.turn); pen.scale(1, .45 + .3 * Math.abs(Math.sin(b.sway)));
+          pen.fillStyle = '#ffb3bd'; const r = 6.5 * b.d * unit;
+          pen.beginPath(); pen.moveTo(-r, 0); pen.quadraticCurveTo(0, -r, r, 0); pen.quadraticCurveTo(0, r, -r, 0); pen.fill(); pen.restore();
+        } else if (kind === 'snow') { pen.fillStyle = '#fff'; pen.beginPath(); pen.arc(x, y, 2.3 * b.d, 0, 7); pen.fill(); }
+        else {
+          pen.beginPath(); pen.arc(x, y, (b.ring ? 5.5 : 1.7) * b.d * unit, 0, 7);
+          pen.fillStyle = b.ring ? 'rgb(170 190 255 / .16)' : 'rgb(205 216 255 / .8)'; pen.fill();
+          if (b.ring) { pen.strokeStyle = 'rgb(190 205 255 / .5)'; pen.lineWidth = unit; pen.stroke(); }
+        }
+      }
+      go();
+    }
+    const go = () => { if (kind && seen && !frame && !document.hidden && !still.matches) frame = requestAnimationFrame(draw); };
+    new ResizeObserver(fit).observe(canvas);
+    new IntersectionObserver(e => { seen = e.at(-1).isIntersecting; before = 0; go(); }).observe(canvas);
+    document.addEventListener('visibilitychange', () => { before = 0; go(); }); still.addEventListener('change', go);
+    return next => {
+      if (next === kind) return;
+      kind = next; canvas.classList.toggle('run', !!kind); canvas.classList.toggle('snow', kind === 'snow');
+      if (!kind) return;
+      fit(); bits = Array.from({ length: kind === 'snow' ? many * 4 : many }, () => fresh(true)); before = 0; go();
+    };
+  }
+  const sky = weather($('.sky')[0], 24);
+  const airs = panels.map(p => { const c = document.createElement('canvas'); c.className = 'fx'; c.setAttribute('aria-hidden', 'true'); $('.stage', p)[0].append(c); return weather(c, 16); });
+  /** The air in the picture; when it snows there, it snows on the whole page. */
+  const air = (n, kind) => { airs.forEach((a, i) => a(i === n ? kind : '')); sky(kind === 'snow' ? kind : ''); };
+  const light = c => glow.style.setProperty('--glow', c);
+
+  // The menu becomes tabs. Without this script every picture simply stands below the other.
+  const bar = document.createElement('div');
+  bar.className = 'bar'; list.prepend(bar);
+  list.setAttribute('role', 'tablist'); list.setAttribute('aria-label', 'What it does');
+  const turn = () => list.setAttribute('aria-orientation', narrow.matches ? 'horizontal' : 'vertical');
+  turn(); narrow.addEventListener('change', turn);
+  function open(n, focus) {
+    tabs.forEach((t, i) => { t.setAttribute('aria-selected', i === n); t.tabIndex = i === n ? 0 : -1; });
+    panels.forEach((p, i) => p.hidden = i !== n);
+    bar.style.transform = `translateY(${tabs[n].offsetTop}px)`;
+    light(($('.tile[aria-pressed="true"]', panels[n])[0] || panels[n]).dataset.glow);
+    air(n, $('.tile[aria-pressed="true"]', panels[n])[0].dataset.fx);
+    if (focus) {
+      tabs[n].focus({ preventScroll: true });
+      const picture = $('.stage img', panels[n]).pop();
+      picture.classList.remove('new'); void picture.offsetWidth; picture.classList.add('new');
+    }
+    if (narrow.matches && focus) list.scrollTo({ left: tabs[n].offsetLeft - 20, behavior: 'smooth' });
+  }
+  tabs.forEach((t, n) => {
+    t.setAttribute('role', 'tab'); t.setAttribute('aria-controls', panels[n].id);
+    panels[n].setAttribute('role', 'tabpanel');
+    t.addEventListener('click', e => { e.preventDefault(); open(n, true); });
+    t.addEventListener('keydown', e => {
+      const back = narrow.matches ? 'ArrowLeft' : 'ArrowUp', on = narrow.matches ? 'ArrowRight' : 'ArrowDown';
+      const to = { [back]: n - 1, [on]: n + 1, Home: 0, End: tabs.length - 1 }[e.key];
+      if (to !== undefined) { e.preventDefault(); if (tabs[to]) open(to, true); }
+      else if (e.key === 'ArrowRight') { e.preventDefault(); $('.tile[aria-pressed="true"]', panels[n])[0].focus({ preventScroll: true }); }
+      else if (e.key === ' ') { e.preventDefault(); open(n, true); }
+    });
+  });
+
+  // The small pictures change the large one.
+  panels.forEach((p, n) => {
+    const tiles = $('.tile', p), stage = $('.stage', p)[0];
+    let last = 0;
+    async function show(k) {
+      const mine = ++last, t = tiles[k], picture = new Image(1920, 1080);
+      tiles.forEach(o => o.setAttribute('aria-pressed', o === t));
+      light(t.dataset.glow); air(n, t.dataset.fx);
+      picture.sizes = '(max-width: 860px) 100vw, 62rem';
+      picture.srcset = `${t.dataset.src.replace('images/', 'images/medium/')} 1000w, ${t.dataset.src} 1920w`;
+      picture.src = t.dataset.src; picture.alt = t.dataset.alt; picture.className = 'new';
+      try { await picture.decode(); } catch { return; }
+      if (mine !== last) return;
+      const old = $('img', stage); old.at(-1).after(picture);
+      setTimeout(() => old.forEach(o => o.remove()), 600);
+    }
+    tiles.forEach((t, k) => {
+      t.style.setProperty('--tint', t.dataset.glow);
+      t.addEventListener('click', () => show(k));
+      t.addEventListener('pointerenter', () => { const early = new Image(); early.sizes = '(max-width: 860px) 100vw, 62rem'; early.srcset = `${t.dataset.src.replace('images/', 'images/medium/')} 1000w, ${t.dataset.src} 1920w`; }, { once: true });
+      t.addEventListener('keydown', e => {
+        const to = { ArrowLeft: k - 1, ArrowRight: k + 1 }[e.key];
+        if (to === undefined) return;
+        e.preventDefault();
+        if (to < 0) tabs[n].focus({ preventScroll: true });
+        else if (tiles[to]) { tiles[to].focus({ preventScroll: true }); tiles[to].scrollIntoView({ block: 'nearest', inline: 'nearest' }); show(to); }
+      });
+    });
+  });
+  open(Math.max(0, panels.findIndex(p => '#' + p.id === location.hash)));
+
   const box = document.getElementById('compare');
-  box.querySelector('input').addEventListener('input', e => box.style.setProperty('--cut', e.target.value + '%'));
-  document.querySelectorAll('.ask button').forEach(b => b.addEventListener('click', async () => {
-    const text = b.previousElementSibling;
-    try { await navigator.clipboard.writeText(text.textContent); b.textContent = 'Copied'; }
-    catch { getSelection().selectAllChildren(text); b.textContent = 'Selected, now copy it'; } setTimeout(() => b.textContent = 'Copy', 2400);
+  $('input', box)[0].addEventListener('input', e => box.style.setProperty('--cut', e.target.value + '%'));
+  $('.copy').forEach(b => b.addEventListener('click', async () => {
+    const text = b.previousElementSibling, name = b.dataset.name ||= b.textContent;
+    try { await navigator.clipboard.writeText(text.textContent); b.textContent = 'Copied. Now paste it into your AI'; }
+    catch { getSelection().selectAllChildren(text); b.textContent = 'Selected, now copy it'; }
+    document.getElementById('said').textContent = b.textContent;
+    clearTimeout(b.wait); b.wait = setTimeout(() => { b.textContent = name; document.getElementById('said').textContent = ''; }, 4000);
   }));
 </script>
 </body>
