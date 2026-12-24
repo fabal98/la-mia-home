@@ -1,0 +1,78 @@
+---
+name: install-on-tv
+description: Builds La mia Home and installs it on someone's own Google TV or Android TV, step by step. Use when the user wants the app on their TV, wants to update or remove it, or asks how to connect the TV.
+---
+
+# Install La mia Home on a TV
+
+Do the work yourself and give the person one small step at a time. Read `AGENTS.md` first; its rules for a real TV apply to every step.
+
+## 1. Check the computer
+
+Look for JDK 17, the Android SDK with platform 36, and `adb`. Name what is missing and how large it is, and ask before you download anything. Offer the emulator to someone who wants to look first.
+
+## 2. Ask what you need to know
+
+Ask these together, not one by one:
+
+- Which TV is it, and does it run Google TV or Android TV? Apple TV, Fire TV, Samsung, LG and Roku are different systems: say so, and stop, for all but Fire TV, which nobody has tested.
+- Which town, for the weather? Which country, for the streaming services?
+- A football team, or none?
+
+Write the answers to `local.properties` (see the README). Look up the coordinates yourself. The team can also be chosen on the TV later.
+
+For film pages and "where to watch", a free TMDB key is needed. Create an empty `tmdb-key.txt`, explain where to get the key, and let the person paste it **into the file**. The app works without it.
+
+## 3. Connect the TV
+
+The person does this part on the TV:
+
+1. Settings → System → About → press OK on **Android TV OS build** seven times. Developer options appear.
+2. Settings → System → Developer options → **Wireless debugging** on.
+3. **Pair device with pairing code.** They tell you the address, port and code.
+
+```bash
+adb pair ADDRESS:PAIRING_PORT CODE
+adb connect ADDRESS:PORT
+```
+
+The port for `connect` is another one, on the page before. The code changes each time the page is opened.
+
+If it does not connect: both devices must be in the same network, a VPN on either side must be off, and some routers keep devices apart. A phone hotspot for both is a quick way to find out. TVs without wireless debugging have USB or network debugging in the same menu (`adb connect ADDRESS:5555`).
+
+## 4. Save, build, install
+
+```bash
+tools/tv-backup.sh
+./gradlew testDebugUnitTest assembleRelease
+adb install -r app/build/outputs/apk/release/app-release.apk
+adb shell cmd package compile -m speed -f app.tvhome
+adb shell am start -n app.tvhome/.MainActivity
+```
+
+The backup comes first, also before an update, and it has to end with the line `Backup: …`. If it stops, find out why before you go on.
+
+If a build fails over files with names ending in " 2", the project lies in a folder that iCloud or another service syncs. Set `build.folder` in `local.properties` to a folder outside it.
+
+Take a screenshot and look at it before you say that it works:
+
+```bash
+adb exec-out screencap -p > screenshots/first.png
+```
+
+## 5. Things to offer, not to do
+
+Explain each one and let the person decide:
+
+- **Home button opens it:** in the app, Settings → TV → Always open La mia Home. They grant an accessibility permission, which is only used to notice that Google TV's home screen has opened. If Android calls it a restricted setting, they must allow that on the app's page first.
+- **Continue watching:** needs the permission to read TV listings. The app asks for it.
+- **Screensaver:** save the present one first with `adb shell settings get secure screensaver_components`.
+- **Sleep timer:** needs device admin. It must be withdrawn before the app can be uninstalled.
+
+## 6. Finish
+
+Tell them in a few lines what is installed, what was changed besides, where the backup is, and how to undo it. Remind them to turn off wireless debugging.
+
+**Remove it:** `tools/tv-restore.sh original`, or by hand as in [`RESTORE.md`](../../../RESTORE.md). Ask first: it uninstalls the app. The original home screen is back at once.
+
+**After a new install:** `tools/tv-restore.sh mine` brings back the person's settings. Permissions are given again by the person.

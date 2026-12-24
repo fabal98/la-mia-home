@@ -1,0 +1,18 @@
+name: Bug
+description: Something does not work as it should
+labels: [bug]
+body:
+  - type: input
+    id: tv
+    attributes: { label: TV and Android version, placeholder: "TCL 75C89L, Android 14" }
+    validations: { required: true }
+  - type: textarea
+    id: steps
+    attributes: { label: What did you press, and what happened? }
+    validations: { required: true }
+  - type: textarea
+    id: expected
+    attributes: { label: What did you expect? }
+  - type: input
+    id: version
+    attributes: { label: Version of the app, description: "Impostazioni → Informazioni" }

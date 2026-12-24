@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>La mia Home: a calm home screen for Google TV</title>
+<meta name="description" content="An open source home screen for Google TV and Android TV. Your apps, your consoles and what you were watching, without ads.">
+<meta property="og:title" content="La mia Home">
+<meta property="og:description" content="A calm, cinematic home screen for Google TV and Android TV. Open source.">
+<meta property="og:image" content="images/home.webp">
+<meta name="theme-color" content="#08090c">
+<style>
+  @font-face { font-family: Outfit; src: url(outfit.ttf); font-weight: 100 900; font-display: swap; }
+  :root { --ground: #08090c; --raised: #14161d; --line: #262935; --text: #f4f5f8; --soft: #a9adba; }
+  * { box-sizing: border-box; margin: 0; }
+  html { scroll-behavior: smooth; }
+  body { background: var(--ground); color: var(--text); font: 400 1.0625rem/1.6 Outfit, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
+  img { display: block; width: 100%; height: auto; }
+  a { color: inherit; }
+  :focus-visible { outline: 3px solid #fff; outline-offset: 4px; border-radius: 8px; }
+  .wrap { width: min(1120px, 100% - 2.5rem); margin-inline: auto; }
+  header { display: flex; justify-content: space-between; align-items: center; padding: 1.5rem 0; }
+  header strong { font-weight: 600; font-size: 1.125rem; }
+  nav { display: flex; gap: 1.5rem; }
+  header a { text-decoration: none; color: var(--soft); }
+  header a:hover { color: var(--text); }
+  h1 { font-size: clamp(2.5rem, 7vw, 4.75rem); font-weight: 600; line-height: 1.04; letter-spacing: -.03em; max-width: 13ch; text-wrap: balance; }
+  h2 { font-size: clamp(1.75rem, 4vw, 2.5rem); font-weight: 600; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
+  h3 { font-size: 1.3125rem; font-weight: 600; }
+  p { color: var(--soft); max-width: 62ch; }
+  .hero { padding: clamp(2.5rem, 8vw, 6rem) 0 3rem; }
+  .hero p { font-size: 1.25rem; margin: 1.5rem 0 2rem; max-width: 46ch; }
+  .actions { display: flex; flex-wrap: wrap; gap: .75rem; }
+  .button { padding: .8rem 1.6rem; border-radius: 999px; text-decoration: none; font-weight: 500; border: 1px solid #3a3e4c; transition: background .15s, color .15s; }
+  .button.main, .button:hover { background: #fff; color: #101116; border-color: #fff; }
+  .screen { border-radius: clamp(10px, 1.6vw, 20px); overflow: hidden; border: 1px solid var(--line); background: #000; }
+  section { padding: clamp(3.5rem, 9vw, 7rem) 0 0; }
+  section > p { margin: .9rem 0 2rem; }
+
+  .compare { position: relative; --cut: 50%; aspect-ratio: 16 / 9; touch-action: pan-y; }
+  .compare img { position: absolute; inset: 0; height: 100%; object-fit: cover; }
+  .compare .old { clip-path: inset(0 calc(100% - var(--cut)) 0 0); }
+  .compare::after { content: ""; position: absolute; inset: 0 auto 0 var(--cut); width: 3px; margin-left: -1.5px; background: #fff; pointer-events: none; }
+  .compare input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: ew-resize; margin: 0; }
+  .compare:has(:focus-visible) { outline: 3px solid #fff; outline-offset: 4px; }
+  .names { display: flex; justify-content: space-between; margin-top: .9rem; color: var(--soft); font-size: .9375rem; }
+
+  .row { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(1.5rem, 4vw, 3.5rem); align-items: center; margin-top: clamp(2.5rem, 6vw, 4.5rem); }
+  .row:nth-of-type(even) .screen { order: -1; }
+  .row:nth-of-type(even) { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+  .row p { margin-top: .6rem; }
+  .grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(.75rem, 2vw, 1.5rem); }
+  .grid.three { grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: clamp(2rem, 4vw, 3rem); }
+  .ask { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.5rem; }
+  .ask > div { display: flex; flex-direction: column; align-items: flex-start; gap: 1rem; }
+  .ask pre { white-space: pre-wrap; overflow-wrap: anywhere; width: 100%; flex: 1; }
+  button.button { background: none; color: inherit; font: inherit; font-weight: 500; cursor: pointer; }
+  pre { background: var(--raised); border: 1px solid var(--line); border-radius: 16px; padding: 1.35rem 1.5rem; overflow-x: auto; font: 400 .9375rem/1.75 ui-monospace, Menlo, Consolas, monospace; color: #dfe3ee; }
+  .facts { list-style: none; padding: 0; margin-top: 2rem; border-top: 1px solid var(--line); }
+  .facts li { display: grid; grid-template-columns: 12rem 1fr; gap: 1rem; padding: 1.1rem 0; border-bottom: 1px solid var(--line); color: var(--soft); }
+  .facts b { color: var(--text); font-weight: 500; }
+  footer { margin-top: clamp(4rem, 10vw, 7rem); border-top: 1px solid var(--line); padding: 2rem 0 3rem; font-size: .875rem; }
+  footer p { font-size: .875rem; margin-bottom: .75rem; max-width: 80ch; }
+  @media (max-width: 760px) {
+    .grid, .grid.three, .ask { grid-template-columns: minmax(0, 1fr); }
+    .row, .row:nth-of-type(even) { grid-template-columns: minmax(0, 1fr); }
+    .row:nth-of-type(even) .screen { order: 0; }
+    .facts li { grid-template-columns: 1fr; gap: .2rem; }
+  }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <strong>La mia Home</strong>
+    <nav><a href="#install">Install</a><a href="#back">Go back</a><a href="https://github.com/fabal98/la-mia-home">GitHub</a></nav>
+  </header>
+
+  <main>
+    <div class="hero">
+      <h1>Your TV, without the noise.</h1>
+      <p>La mia Home is an open source home screen for Google TV and Android TV. It shows your apps, your consoles and what you were watching. Nothing else.</p>
+      <div class="actions">
+        <a class="button main" href="#install">Install it</a>
+        <a class="button" href="#ai">Let your AI do it</a>
+        <a class="button" href="https://github.com/fabal98/la-mia-home">View the code</a>
+      </div>
+    </div>
+    <div class="screen"><img src="images/home.webp" width="1920" height="1080" alt="Home screen with a PlayStation 5 switched on, a row of apps, the time and the next match"></div>
+
+    <section>
+      <h2>Before and after</h2>
+      <p>The same TV with its original home screen, and with this one. Drag to compare. The account letter and the last watched title are hidden.</p>
+      <div class="screen compare" id="compare">
+        <img src="images/home-app.webp" width="1920" height="1080" alt="La mia Home with Netflix selected">
+        <img class="old" src="images/before.webp" width="1920" height="1080" alt="The original Google TV home screen">
+        <input type="range" min="0" max="100" value="50" aria-label="Show more of the original or of the new home screen">
+      </div>
+      <div class="names"><span>Google TV</span><span>La mia Home</span></div>
+    </section>
+
+    <section>
+      <h2>Every app has its own picture</h2>
+      <p>Drawn for this project in Full HD. One switch lets the background move gently.</p>
+      <div class="grid">
+        <div class="screen"><img loading="lazy" src="images/app-switch.webp" width="1920" height="1080" alt="Switch 2 selected, with a game console floating in red and blue light"></div>
+        <div class="screen"><img loading="lazy" src="images/app-crunchyroll.webp" width="1920" height="1080" alt="Crunchyroll selected, with a red torii gate in front of a large sun"></div>
+        <div class="screen"><img loading="lazy" src="images/app-dazn.webp" width="1920" height="1080" alt="DAZN selected, with a football above a neon ring"></div>
+        <div class="screen"><img loading="lazy" src="images/app-spotify.webp" width="1920" height="1080" alt="Spotify selected, with an equalizer made of green glass"></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Made for the remote and the sofa</h2>
+      <div class="row">
+        <div><h3>Pick up where you stopped</h3><p>Everything your apps share with the TV in one row, with a large picture, the story and a mark when a new episode is out.</p></div>
+        <div class="screen"><img loading="lazy" src="images/continue-watching.webp" width="1920" height="1080" alt="Continue watching, with the film Sintel selected"></div>
+      </div>
+      <div class="row">
+        <div><h3>Know where a film is</h3><p>Search once and see which of your apps has it, in your country or in others. One button opens it, another plays the trailer. Similar titles wait below, and your own list keeps what you want to see later.</p></div>
+        <div class="screen"><img loading="lazy" src="images/film-page.webp" width="1920" height="1080" alt="Page of the film Sintel with poster, story, rating and cast"></div>
+      </div>
+      <div class="row">
+        <div><h3>No idea what to watch?</h3><p>The search suggests kinds of films, finishes titles while you type, and shows what fits the series you are watching.</p></div>
+        <div class="screen"><img loading="lazy" src="images/search.webp" width="1920" height="1080" alt="Search page with suggestions above the keyboard"></div>
+      </div>
+      <div class="row">
+        <div><h3>Consoles belong here too</h3><p>Switch on a console and it moves to the front. The menu lists what is plugged in by name, not by socket number.</p></div>
+        <div class="screen"><img loading="lazy" src="images/hdmi-menu.webp" width="1920" height="1080" alt="Menu with a PlayStation 5 on HDMI 1 and a Switch 2 on HDMI 2"></div>
+      </div>
+      <div class="row">
+        <div><h3>What is new for your console</h3><p>News, the games of PlayStation Plus, what is just out and what comes next, for PlayStation 5 and Nintendo Switch. The games in this picture are invented.</p></div>
+        <div class="screen"><img loading="lazy" src="images/console-page.webp" width="1920" height="1080" alt="Page of the PlayStation 5 with two articles about PlayStation Plus"></div>
+      </div>
+      <div class="row">
+        <div><h3>Settings within reach</h3><p>Wi-Fi, picture, volume, sleep timer and a warmer light for the evening, all in one panel.</p></div>
+        <div class="screen"><img loading="lazy" src="images/quick-settings.webp" width="1920" height="1080" alt="Quick settings panel"></div>
+      </div>
+      <div class="row">
+        <div><h3>A screensaver that looks outside</h3><p>Painted landscapes follow the real weather, the sun and the moon where you live. When it snows outside, it snows here. Or show photos: your own, or the best of Wikimedia Commons by theme.</p></div>
+        <div class="screen"><img loading="lazy" src="images/screensaver.webp" width="1920" height="1080" alt="Clock over mountains and a lake at dusk with a five day forecast"></div>
+      </div>
+      <div class="grid three">
+        <div class="screen"><img loading="lazy" src="images/screensaver-north.webp" width="1920" height="1080" alt="Northern lights over snowy mountains"></div>
+        <div class="screen"><img loading="lazy" src="images/screensaver-snow.webp" width="1920" height="1080" alt="A forest while it snows"></div>
+        <div class="screen"><img loading="lazy" src="images/screensaver-sea.webp" width="1920" height="1080" alt="A lighthouse by the sea at sunset"></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>Match day at home</h2>
+      <p>Your team's next match, a countdown on the day, the live score, and a short message when a goal is scored. If you watch it later, hide the score.</p>
+      <div class="screen"><img loading="lazy" src="images/goal.webp" width="1920" height="1080" alt="Home screen during a match, with the message Goal, Bologna 1, Juventus 2"></div>
+      <div class="grid" style="margin-top: clamp(.75rem, 2vw, 1.5rem)">
+        <div class="screen"><img loading="lazy" src="images/match-page.webp" width="1920" height="1080" alt="Page of a finished match with scorers and the table"></div>
+        <div class="screen"><img loading="lazy" src="images/match-details.webp" width="1920" height="1080" alt="Statistics, line-ups and the next matches"></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>In your language, with your team</h2>
+      <p>English, Deutsch, Español, Français, Italiano, Nederlands and Português. Choose your football team from twelve leagues, or none.</p>
+      <div class="grid">
+        <div class="screen"><img loading="lazy" src="images/german.webp" width="1920" height="1080" alt="The home screen in German"></div>
+        <div class="screen"><img loading="lazy" src="images/team.webp" width="1920" height="1080" alt="Choosing a football team"></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>In development</h2>
+      <p>3D pictures, a light look and other sports (Formula 1, tennis, NBA, NFL and NHL) are in the app already and can be switched on in the settings. They are not finished yet, so expect them to change.</p>
+      <div class="grid">
+        <div class="screen"><img loading="lazy" src="images/dev-3d.webp" width="1920" height="1080" alt="A 3D game console behind the Switch 2 tile"></div>
+        <div class="screen"><img loading="lazy" src="images/light-home.webp" width="1920" height="1080" alt="The home screen in the light look"></div>
+      </div>
+    </section>
+
+    <section id="ai">
+      <h2>Let your AI install it, or build your own</h2>
+      <p>The project comes with rules and two skills for AI assistants that work on your computer, such as Claude Code, Codex, Cursor or Gemini CLI. Paste one of these to begin.</p>
+      <div class="ask">
+        <div>
+          <h3>Install it for me</h3>
+<pre tabindex="0"><code>Clone https://github.com/fabal98/la-mia-home and read AGENTS.md and .claude/skills/install-on-tv/SKILL.md. Then install the app on my TV with me, step by step. I am not a programmer. Ask before you change anything on the TV besides installing the app.</code></pre>
+          <button class="button" type="button">Copy</button>
+        </div>
+        <div>
+          <h3>Help me make my own</h3>
+<pre tabindex="0"><code>Clone https://github.com/fabal98/la-mia-home and read AGENTS.md and .claude/skills/make-your-own/SKILL.md. I want my own TV home screen, with this one as an example. Ask me what I like, and show me a picture before you build anything.</code></pre>
+          <button class="button" type="button">Copy</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="install">
+      <h2>Install</h2>
+      <p>You need JDK 17, the Android SDK and a TV with debugging turned on. The <a href="https://github.com/fabal98/la-mia-home#install">README</a> explains each step.</p>
+<pre tabindex="0"><code>git clone https://github.com/fabal98/la-mia-home.git
+cd la-mia-home
+tools/tv-backup.sh
+./gradlew assembleRelease
+adb install -r app/build/outputs/apk/release/app-release.apk</code></pre>
+      <ul class="facts">
+        <li><b>Safe to try</b><span>It is a normal app. No root, no changes to system software.</span></li>
+        <li><b>Private</b><span>No ads, no account, no analytics. The README lists every service it asks and what is sent.</span></li>
+        <li><b>Light</b><span>On the TV it was made for, it starts in about half a second and uses about 120 MB of memory.</span></li>
+        <li><b>Tested on</b><span>Only one real TV so far, a TCL 75C89L, and the Android TV emulator. Reports from other TVs are welcome.</span></li>
+        <li><b>Download</b><span>There is no ready-made app yet. You build it yourself, or let your AI do it.</span></li>
+        <li><b>Languages</b><span>Seven. The translations were made with an AI, and corrections are welcome.</span></li>
+      </ul>
+    </section>
+
+    <section id="back">
+      <h2>There is always a way back</h2>
+      <p>Google TV's own home screen is never removed. One switch in the settings gives it the Home button again. One command puts everything back as it was, after it has asked you.</p>
+<pre tabindex="0"><code># Save how things are now. Changes nothing.
+tools/tv-backup.sh
+
+# The TV as it was before, without La mia Home
+tools/tv-restore.sh original
+
+# La mia Home with your own settings again
+tools/tv-restore.sh mine</code></pre>
+      <p style="margin-top: 1.5rem">You can do it with the remote only, too. The <a href="https://github.com/fabal98/la-mia-home/blob/main/RESTORE.md">restore guide</a> explains each step.</p>
+    </section>
+  </main>
+
+  <footer>
+    <p>MIT licence. The films shown are open films by Blender Studio (CC BY).</p>
+    <p>This product uses the TMDB API but is not endorsed or certified by TMDB. App, console and club names and logos are trademarks of their owners, who have no connection with this project.</p>
+  </footer>
+</div>
+<script>
+  const box = document.getElementById('compare');
+  box.querySelector('input').addEventListener('input', e => box.style.setProperty('--cut', e.target.value + '%'));
+  document.querySelectorAll('.ask button').forEach(b => b.addEventListener('click', async () => {
+    const text = b.previousElementSibling;
+    try { await navigator.clipboard.writeText(text.textContent); b.textContent = 'Copied'; }
+    catch { getSelection().selectAllChildren(text); b.textContent = 'Selected, now copy it'; } setTimeout(() => b.textContent = 'Copy', 2400);
+  }));
+</script>
+</body>
+</html>

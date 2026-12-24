@@ -1,0 +1,61 @@
+The HDMI input rules in Inputs.kt are adapted from cleanyourtv
+(https://github.com/Gathin23/cleanyourtv), used under this licence:
+
+MIT License
+
+Copyright (c) 2026 Gathin
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+------------------------------------------------------------------------
+
+The Outfit typeface (app/src/main/res/font/outfit.ttf and docs/outfit.ttf) is
+licensed under the SIL Open Font License 1.1, see FONT-LICENSE-OFL.txt.
+
+Data at run time
+- Films and series: TMDB (themoviedb.org), Cinemeta, Wikidata (CC0). This
+  product uses the TMDB API but is not endorsed or certified by TMDB.
+- Where films can be watched: JustWatch, through TMDB.
+- Photos on the screensaver, if chosen: Wikimedia Commons. Photographer and
+  licence are shown on each picture.
+- Sport: ESPN. News of the consoles: PlayStation.Blog. Release dates of games:
+  Wikidata (CC0) and Nintendo of Europe. Towns: GeoNames, through Open-Meteo.
+- Weather: Open-Meteo.com (CC BY 4.0).
+
+Computed pictures (tools/pictures, app/src/main/assets/landscapes and
+app/src/main/res/drawable-nodpi/scene_*)
+- Made for this project. The programs use published formulas: distance functions
+  and noise with derivatives after Inigo Quilez (iquilezles.org), and the ACES
+  curve fitted by Krzysztof Narkowicz.
+
+Pictures in docs/images
+- They show stills and posters of the open films Sintel, Big Buck Bunny, Tears
+  of Steel, Cosmos Laundromat and Sprite Fright, (c) Blender Foundation /
+  Blender Studio, blender.org, licensed under Creative Commons Attribution.
+- The pictures of "Continue watching" also show stills and posters of current
+  films and series. They belong to their owners and only show how the page looks.
+- The games and news on the page of a console are invented, with pictures made
+  for this project.
+- Names and logos of apps, consoles and football clubs are trademarks of their
+  owners. They only show which app or device is meant. This project is not
+  connected with or endorsed by any of them. The logo files are not part of
+  this repository.
+
+Picture docs/images/screensaver-photo.webp shows a photo by Diego Delso,
+CC BY-SA 4.0, from Wikimedia Commons (delso.photo).

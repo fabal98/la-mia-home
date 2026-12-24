@@ -1,0 +1,5 @@
+<resources>
+    <string name="admin_text">Permite ao temporizador pôr a TV em espera.</string>
+    <string name="auto_home_text">Abre La mia Home em vez do ecrã inicial do Google TV. Só vê quando o Google TV se abre, nada mais.</string>
+    <string name="clock_name">Relógio Home</string>
+</resources>

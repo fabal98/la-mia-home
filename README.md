@@ -1,0 +1,258 @@
+<h1 align="center">La mia Home</h1>
+
+<p align="center">
+  A calm, cinematic home screen for Google TV and Android TV.<br>
+  Your apps, your consoles and what you were watching. No ads, no account, no tracking.
+</p>
+
+<p align="center">
+  <a href="#what-it-does">What it does</a> ·
+  <a href="#more-pictures">Pictures</a> ·
+  <a href="#install">Install</a> ·
+  <a href="RESTORE.md">Go back</a> ·
+  <a href="#let-your-ai-do-it">Let your AI do it</a> ·
+  <a href="#privacy">Privacy</a>
+</p>
+
+<p align="center">
+  <img alt="Android 8.0 or later" src="https://img.shields.io/badge/Android%20TV-8.0%2B-3ddc84">
+  <img alt="Kotlin" src="https://img.shields.io/badge/Kotlin-2.2-7f52ff">
+  <img alt="MIT licence" src="https://img.shields.io/badge/licence-MIT-blue">
+</p>
+
+![The home screen with a PlayStation 5 switched on](docs/images/home.webp)
+
+## Before and after
+
+| Google TV | La mia Home |
+| --- | --- |
+| ![The original Google TV home screen](docs/images/before.webp) | ![La mia Home](docs/images/home-app.webp) |
+
+<sub>Left: a TCL TV with its original home screen. The account letter and the last watched title are hidden.</sub>
+
+## What it does
+
+- **Home screen.** Large app tiles, and a drawn picture in Full HD for each app. A gently moving background is a setting away. A console gets its own tile, in front, while it is switched on.
+- **Continue watching.** Titles your apps share with the TV, with a large picture, the story and a mark for new episodes.
+- **Search that knows where things are.** Finds a film or series and says which of your apps has it, in your country or in others. It finishes titles while you type, and has ideas when you do not know what to watch: by kind, from what you are watching, or what is popular in your apps.
+- **Film page.** Poster, story, rating, director and cast, trailer, similar titles, a list of your own, and a button that opens the title in the right app.
+- **Quick settings.** Wi-Fi, Bluetooth, picture, volume, sleep timer, evening light and VPN in one panel.
+- **HDMI inputs** in the menu, named after what is plugged in, with a live picture on request.
+- **Screensaver.** A clock in painted landscapes that follow the real weather, the sun and the moon. Or photos: your own, or the best of Wikimedia Commons by theme, from mountains to space. You choose the clock, the forecast and how long a picture stays.
+- **Football.** The next match of your team from twelve leagues, a countdown on match day and the live score. The match has a page of its own with line-ups, statistics, scorers and the table, and the home screen tells you when a goal is scored. Watching later? Hide the score.
+- **What is new for your console.** News and the games of PlayStation Plus, what is just out and what comes next, for PlayStation 5 and Nintendo Switch.
+- **Your way.** 24 hours or AM/PM, Celsius or Fahrenheit, the town for the weather, and the VPN app you use.
+- **In seven languages:** English, Deutsch, Español, Français, Italiano, Nederlands, Português.
+
+**In development**
+
+These are in the app and can be switched on under Settings, but they are not finished yet:
+
+- **3D pictures** behind the apps, and 3D landscapes for the screensaver.
+- **The light look,** a bright page instead of the dark one.
+- **Other sports:** Formula 1, tennis, NBA, NFL and NHL, with their next dates and scores.
+
+| | |
+| --- | --- |
+| ![The page of a match](docs/images/match-page.webp) | ![News and games for a console](docs/images/console-page.webp) |
+| ![Continue watching](docs/images/continue-watching.webp) | ![Film page](docs/images/film-page.webp) |
+| ![Settings](docs/images/settings.webp) | ![Quick settings](docs/images/quick-settings.webp) |
+| ![HDMI menu](docs/images/hdmi-menu.webp) | ![Volume](docs/images/volume.webp) |
+
+## More pictures
+
+**A picture for every app**
+
+| | |
+| --- | --- |
+| ![Switch 2](docs/images/app-switch.webp) | ![Crunchyroll](docs/images/app-crunchyroll.webp) |
+| ![DAZN](docs/images/app-dazn.webp) | ![Spotify](docs/images/app-spotify.webp) |
+| ![Disney+](docs/images/app-disney.webp) | ![Prime Video](docs/images/app-prime.webp) |
+
+**Match day**
+
+| | |
+| --- | --- |
+| ![A goal on the home screen](docs/images/goal.webp) | ![Statistics and line-ups](docs/images/match-details.webp) |
+
+**The screensaver, by hour and weather, or with photos**
+
+| | |
+| --- | --- |
+| ![Lake at sunset](docs/images/screensaver.webp) | ![Northern lights](docs/images/screensaver-north.webp) |
+| ![Forest in the snow](docs/images/screensaver-snow.webp) | ![Lighthouse at sunset](docs/images/screensaver-sea.webp) |
+| ![A photo from Wikimedia Commons](docs/images/screensaver-photo.webp) | ![Settings of the screensaver](docs/images/screensaver-settings.webp) |
+
+**Search with suggestions**
+
+| | |
+| --- | --- |
+| ![Ideas above the keyboard](docs/images/search.webp) | ![Titles while typing](docs/images/search-typing.webp) |
+
+**In development: 3D pictures and the light look**
+
+| | |
+| --- | --- |
+| ![3D picture behind an app](docs/images/dev-3d.webp) | ![Home in the light look](docs/images/light-home.webp) |
+
+**Your language and your team**
+
+| | |
+| --- | --- |
+| ![Home screen in German](docs/images/german.webp) | ![Choosing a team](docs/images/team.webp) |
+
+<sub>The games on the console page are invented for the picture. In the app you see the real ones.</sub>
+
+## State of the project
+
+This is a young project made for one living room. Please read this before you install it:
+
+- It has been tested on **only one real TV** (TCL 75C89L, Google TV) and on the Android TV emulator. On other TVs, some things may look or work differently. On that TV it starts in about half a second and uses about 120 MB of memory.
+- There is **no ready-made app to download** yet. You build it yourself, or [let your AI do it](#let-your-ai-do-it).
+- The translations were made with an AI. Corrections by native speakers are very welcome.
+- The list of starting apps is in the code ([`Tile.kt`](app/src/main/java/app/tvhome/Tile.kt)). Others can be added on the TV by holding OK in "All apps".
+- It is a normal app. It does not replace system software and needs no root. [Going back](RESTORE.md) takes a minute.
+
+## Install
+
+**You need** a TV with Google TV or Android TV 8 or later, a computer in the same network, [JDK 17](https://adoptium.net/temurin/releases/?version=17), the Android SDK (platform 36) and `adb`. Not a programmer? [Let your AI do it](#let-your-ai-do-it).
+
+**1. Connect the TV.** Settings → System → About, and press OK seven times on "Android TV OS build". Then Settings → System → Developer options → Wireless debugging → Pair device with pairing code.
+
+```bash
+adb pair ADDRESS:PAIRING_PORT CODE
+adb connect ADDRESS:PORT
+```
+
+**2. Get the project and save how your TV is now.** This changes nothing on the TV.
+
+```bash
+git clone https://github.com/fabal98/la-mia-home.git
+cd la-mia-home
+tools/tv-backup.sh
+```
+
+**3. Build and install.**
+
+```bash
+./gradlew assembleRelease
+adb install -r app/build/outputs/apk/release/app-release.apk
+```
+
+**4. Open La mia Home** from the apps on your TV. To open it with the Home button too, go to **Settings → TV → Always open La mia Home** and follow the steps.
+
+**5. Turn off wireless debugging** when you are done.
+
+The release build is signed with the debug key of your own computer. Keep using the same computer for updates, or sign it with a key of your own. On Windows, run the two scripts in Git Bash.
+
+## Go back at any time
+
+Google TV's home screen is never removed or changed. There are three ways back, all explained in [RESTORE.md](RESTORE.md):
+
+| You want | Do this |
+| --- | --- |
+| To see Google TV for a moment | Settings → TV → Go to Google TV |
+| Google TV as your home screen again | Settings → TV → Always open La mia Home → turn it off |
+| Everything as it was, without the app | `tools/tv-restore.sh original`, or by hand with the remote |
+
+After a new install, `tools/tv-restore.sh mine` brings your own settings back.
+
+## Let your AI do it
+
+You do not need to know how to code. This project comes with instructions for AI assistants that can work on your computer, such as Claude Code, Codex, Cursor or Gemini CLI. Open the project folder in one of them and paste one of these.
+
+**Install it for me**
+
+```text
+Clone https://github.com/fabal98/la-mia-home and read AGENTS.md and
+.claude/skills/install-on-tv/SKILL.md. Then install the app on my TV with me, step by step.
+I am not a programmer. Ask before you change anything on the TV besides installing the app.
+```
+
+**Help me make my own**
+
+```text
+Clone https://github.com/fabal98/la-mia-home and read AGENTS.md and
+.claude/skills/make-your-own/SKILL.md. I want my own TV home screen, with this one as an example.
+Ask me what I like, and show me a picture before you build anything.
+```
+
+In Claude Code the two skills are found by themselves: `/install-on-tv` and `/make-your-own`.
+
+Things you can ask for, in your own words:
+
+- "Put Plex and Apple TV first and take DAZN out."
+- "Make the backgrounds green and the letters larger."
+- "Add Polish."
+- "Here is a photo of my TV. Make the home screen look like this other picture."
+- "Show my calendar for today next to the clock."
+- "Save my settings, then update the app."
+- "Take La mia Home off my TV and put everything back as it was."
+
+[`AGENTS.md`](AGENTS.md) holds the rules: normal app only, back up settings first, ask before changing a button, never type keys into a chat. An AI can still make mistakes, so read what it wants to run on your TV.
+
+## Make it yours
+
+Language, look, team, apps, time format, the town for the weather and the VPN app are chosen on the TV, under Settings.
+
+Everything here is optional. Both files stay on your computer and are ignored by Git.
+
+**`local.properties`** says where the TV stands to begin with, for the weather, the screensaver and the streaming services:
+
+```properties
+home.place=Roma
+home.latitude=41.90
+home.longitude=12.50
+home.country=IT
+
+# Optional: a team to begin with (ESPN's number for it), and a build folder outside iCloud or Dropbox
+home.team=111
+home.team.name=Juventus
+build.folder=/path/to/a/folder
+```
+
+**`tmdb-key.txt`** holds a free API key from [TMDB](https://www.themoviedb.org/settings/api) on a line of its own. Without it the search still works, but without film pages, large pictures and "where to watch". The key is built into the app, so do not share an APK that you built with it.
+
+**Logos.** Installed apps show their own banner. To use pictures of your own, put them in `app/src/personal/res/drawable-nodpi/` under the names found in `Tile.kt`, such as `logo_ps5.png`.
+
+**Pictures.** The drawings behind the apps are made in [`Artwork.kt`](app/src/main/java/app/tvhome/Artwork.kt), the painted landscapes in [`Painted.kt`](app/src/main/java/app/tvhome/Painted.kt). The 3D ones, still in development, are computed: their scenes are in [`tools/pictures`](tools/pictures) and can be computed again on a Mac.
+
+## Privacy
+
+There is no server, no analytics and no account. The app asks these services directly, and only for what it shows:
+
+| Service | What is sent |
+| --- | --- |
+| TMDB, Cinemeta, Wikidata | Words you search for, titles in "Continue watching", film numbers, your country |
+| Open-Meteo | The coordinates of the town for the weather, and the name of a town while you look for one |
+| Wikimedia Commons (only with online photos) | Nothing about you, only the names of the pictures |
+| ESPN | Nothing about you, only the league and the number of the team or match |
+| PlayStation.Blog, Wikidata, Nintendo of Europe (when you open the page of a console) | Nothing about you or your account, only which list is wanted |
+
+| Permission | Why |
+| --- | --- |
+| Read TV listings | To show "Continue watching" |
+| Photos (optional) | For a screensaver with your own photos. They stay on the TV |
+| Accessibility service (optional) | To open this home screen when Google TV's opens. It only receives window changes of Google TV |
+| Device admin (optional) | To put the TV in standby when the sleep timer ends |
+| Exact alarms | So that the timer is on time |
+
+Backups made with `tools/tv-backup.sh` stay on your computer, in a folder that Git ignores. The app hands over its settings only to a computer that you have approved for `adb`, not to other apps.
+
+## Development
+
+Plain Kotlin and Android views, without libraries in the app. Run the unit tests with `./gradlew testDebugUnitTest`.
+
+An emulator has no HDMI inputs and shares no titles, so a debug build can invent them:
+
+```bash
+adb shell am start -n app.tvhome/.MainActivity --es demo_inputs ps5,switch,watch,apps,games
+```
+
+Ideas and help are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md). Next on the list: finish the 3D pictures, the light look and the other sports, tests on other TVs, and more languages.
+
+## Credits and licence
+
+[MIT](LICENSE). The HDMI rules are adapted from [cleanyourtv](https://github.com/Gathin23/cleanyourtv) (MIT). The typeface is [Outfit](https://github.com/Outfitio/Outfit-Fonts) (SIL OFL 1.1). The films in the pictures are open films by [Blender Studio](https://studio.blender.org/films/) (CC BY).
+
+This product uses the TMDB API but is not endorsed or certified by TMDB. Data on where to watch comes from JustWatch. App, console and club names and logos are trademarks of their owners, who have no connection with this project. Details in [NOTICE](NOTICE).

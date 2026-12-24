@@ -1,0 +1,4 @@
+<resources>    <string name="admin_text">Permette al timer di mettere la TV in standby.</string>
+    <string name="auto_home_text">Apre La mia Home al posto della schermata iniziale di Google TV. Vede solo quando si apre Google TV, nient\'altro.</string>
+    <string name="clock_name">Orologio Casa</string>
+</resources>

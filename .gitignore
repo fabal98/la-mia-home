@@ -1,0 +1,19 @@
+# Build output
+.gradle/
+.kotlin/
+build/
+*.apk
+
+# Only for this computer
+local.properties
+.DS_Store
+.idea/
+*.iml
+*.jks
+*.keystore
+
+# Private: API key, logos of others, copies of the TV's settings, pictures of one's own TV
+tmdb-key.txt
+app/src/personal/
+backup-tv/
+screenshots/

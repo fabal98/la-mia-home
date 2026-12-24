@@ -1,0 +1,2717 @@
+package app.tvhome
+
+import android.animation.ValueAnimator
+import android.app.Activity
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ResolveInfo
+import android.database.ContentObserver
+import android.graphics.*
+import android.graphics.drawable.*
+import android.content.pm.ApplicationInfo
+import android.media.tv.TvInputManager
+import android.net.Uri
+import android.os.*
+import android.provider.Settings
+import android.text.TextUtils
+import android.view.*
+import android.view.animation.DecelerateInterpolator
+import android.widget.*
+import java.text.SimpleDateFormat
+import java.util.*
+import java.util.concurrent.Executors
+
+private val LABEL get() = tr("Your apps")
+private val WATCH_LABEL get() = tr("Continue watching")
+private const val CARD_W = 176
+private const val CARD_H = 99
+private const val HALO = 34
+private const val RAIL = 400
+private const val PORT_H = 42
+private const val POSTER_H = 164
+private const val POSTER_W = 112
+private const val WIDE_W = 292
+/** How far the rows step aside for the open menu. */
+private const val ASIDE = 142
+private val FORGET get() = "\u2715  " + tr("Clear")
+private const val YOUTUBE = "com.google.android.youtube.tv"
+private const val TCL = "com.tcl."
+private val GREEN get() = tone(92, 224, 132)
+/** The posters of films, and the height of the upper part of their page. */
+private const val FILM_W = 124
+private const val FILM_H = 184
+private const val FILM_TOP = 340
+private val YELLOW get() = tone(255, 206, 92)
+private val LIVE get() = tr("Live")
+private val GREY = android.graphics.ColorMatrixColorFilter(android.graphics.ColorMatrix().apply { setSaturation(0f) })
+
+/** Set just before the page is built again in another language, to come back to the settings. */
+private var reopenSettings = -1
+
+class MainActivity : Activity() {
+    companion object {
+        /** Opened since the app started? */
+        var shown = false
+        private var current: java.lang.ref.WeakReference<MainActivity>? = null
+        /** Builds the page anew, after settings were put back from outside. */
+        fun again() { current?.get()?.takeIf { !it.isDestroyed }?.recreate() }
+    }
+
+    internal val main = Handler(Looper.getMainLooper())
+    private val worker = Executors.newSingleThreadExecutor()
+    /** For questions to the internet of which there are several at once. */
+    internal val lookups = Executors.newFixedThreadPool(3)
+    /** For looking up new episodes, so that a search never waits behind them. */
+    private val filmWork = Executors.newFixedThreadPool(6)
+    private val quiet = Executors.newSingleThreadExecutor()
+    internal val art = HashMap<String, Bitmap>()
+    /** Small pieces of the backgrounds, shown in "Continua a guardare" until the poster has loaded. */
+    private val stills = HashMap<String, Bitmap>()
+    private lateinit var dateLine: TextView
+    private lateinit var halo: Bitmap
+    internal val prefs by lazy { getSharedPreferences("home", MODE_PRIVATE) }
+    /** Consoles that are on, then the apps in the order chosen on the TV. */
+    private val tiles = ArrayList<Tile>()
+    private lateinit var line: LinearLayout
+    private var moving = false
+    private val pages by lazy { Pages(this) }
+    /** The news of a goal, on top of whatever page is open. */
+    private lateinit var cheer: LinearLayout
+    internal var demo: String? = null
+    private var inputRows: List<InputRow> = emptyList()
+    internal lateinit var panel: FrameLayout
+    private lateinit var filmPage: FrameLayout
+    private lateinit var hint: TextView
+    private val inputCallback = object : TvInputManager.TvInputCallback() {
+        override fun onInputAdded(id: String) = refreshInputs()
+        override fun onInputRemoved(id: String) = refreshInputs()
+        override fun onInputUpdated(id: String) = refreshInputs()
+        override fun onInputStateChanged(id: String, state: Int) = refreshInputs()
+    }
+    internal val cards = ArrayList<Card>()
+    internal val keyRules = HashMap<View, HashMap<Int, () -> Unit>>()
+    internal var selected = 0
+    private var weather: Now? = null
+    private var weatherAt = 0L
+
+    private lateinit var homeButton: RailItem
+    private lateinit var hdmiItem: RailItem
+    private var namedPort = -1
+    private lateinit var railTop: List<RailItem>
+    private lateinit var railEnd: RailItem
+    private lateinit var rail: View
+    private lateinit var portBox: LinearLayout
+    private var portBoxTarget = 0
+    private var railSync: () -> Unit = {}
+    private lateinit var liveBox: FrameLayout
+    private lateinit var liveShade: FrameLayout
+    private lateinit var liveButton: TextView
+    /** To the page of a console or of today's match. */
+    private lateinit var moreButton: TextView
+    private lateinit var heroBack: ImageView
+    private lateinit var drift: Drift
+    private lateinit var heroFront: ImageView
+    private lateinit var title: TextView
+    private lateinit var subtitle: Chips
+    private lateinit var installButton: TextView
+    /** The button below the title, if this tile has one. */
+    private fun heroButton(): View? = listOf(installButton, liveButton, moreButton).firstOrNull { it.visibility == View.VISIBLE }
+    private lateinit var greeting: TextView
+    private lateinit var clock: TextView
+    private lateinit var clockBox: View
+    private lateinit var row: HorizontalScrollView
+    internal lateinit var home: View
+    internal lateinit var allApps: FrameLayout
+    private var allAppCards: List<Card> = emptyList()
+    private lateinit var appsBox: View
+    private lateinit var watchBox: View
+    private lateinit var watchLine: LinearLayout
+    private lateinit var watchHead: View
+    private lateinit var watchTitle: TextView
+    private lateinit var watchFacts: Chips
+    private lateinit var watchAbout: TextView
+    /** Pictures and story by title; the large pictures only for the last few. */
+    private val watchArt = HashMap<String, Films.Art?>()
+    private val scenes = android.util.LruCache<String, Bitmap>(5)
+    private lateinit var dock: LinearLayout
+    private lateinit var dockRow: HorizontalScrollView
+    private var heroTexts: List<View> = emptyList()
+    private lateinit var watchRow: HorizontalScrollView
+    private lateinit var peek: View
+    internal lateinit var matchStrip: LinearLayout
+    private lateinit var vpnSign: View
+    private lateinit var evening: EveningLayer
+    private var programs: List<Program> = emptyList()
+    private val programCards = ArrayList<Poster>()
+    /** The entry of "Continua a guardare" on show, -1 while the apps are. */
+    private var watching = -1
+    private var demoHour = -1
+    private val watchObserver = object : ContentObserver(main) { override fun onChange(self: Boolean) = refreshPrograms() }
+
+    private val tick = object : Runnable {
+        override fun run() {
+            updateClock(); refreshOld(); pages.tick()
+            if (SystemClock.elapsedRealtime() - lastKey > 10 * 60_000 && liveId != null) { liveHeld = true; stopLive() }
+            main.postDelayed(this, 60_000 - System.currentTimeMillis() % 60_000)
+        }
+    }
+
+    internal class Card(val view: FrameLayout, val cell: View, val logo: ImageView, val word: TextView, val frame: GradientDrawable, val face: GradientDrawable, val glow: ImageView)
+
+    internal fun dp(v: Float) = (v * resources.displayMetrics.density).toInt()
+    internal fun dp(v: Int) = dp(v.toFloat())
+
+    override fun onCreate(state: Bundle?) {
+        super.onCreate(state)
+        current = java.lang.ref.WeakReference(this)
+        Artwork.resources = resources; Artwork.solid = getSharedPreferences("home", MODE_PRIVATE).getBoolean("solid", false)
+        Lang.load(this); Look.load(this); Clock.load(this); Weather.loadUnit(this)
+        val root = FrameLayout(this).apply { setBackgroundColor(tone(8, 9, 12)); clipChildren = false }
+        // Emulator only: "--es demo_inputs ps5,switch" invents inputs in a debug build.
+        demo = intent.getStringExtra("demo_inputs").takeIf { applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0 }
+        if (demo?.contains("offers") == true) Where.sample = """{"results":{"FR":{"flatrate":[{"provider_name":"Canal+"}],"rent":[{"provider_name":"Apple TV"},{"provider_name":"Amazon Video"}]},"JP":{"flatrate":[{"provider_name":"Netflix"}]},"IT":{"flatrate":[{"provider_name":"Netflix"},{"provider_name":"Disney Plus"}]},"DE":{"flatrate":[{"provider_name":"Netflix"}]},"PL":{"flatrate":[{"provider_name":"Netflix"}]},"AR":{"flatrate":[{"provider_name":"Netflix"}]}}}"""
+        inputRows = readInputs()
+        tiles.addAll(activeConsoles().map { it.first } + orderedApps())
+        home = buildHome()
+        allApps = FrameLayout(this).apply { setBackgroundColor(tone(8, 9, 12)); visibility = View.GONE }
+        root.addView(home, FrameLayout.LayoutParams(-1, -1))
+        root.addView(allApps, FrameLayout.LayoutParams(-1, -1))
+        filmPage = FrameLayout(this).apply { setBackgroundColor(tone(8, 9, 12)); clipChildren = false; visibility = View.GONE }
+        root.addView(filmPage, FrameLayout.LayoutParams(-1, -1))
+        root.addView(pages.box, FrameLayout.LayoutParams(-1, -1))
+        panel = FrameLayout(this).apply { setBackgroundColor(Color.argb(150, 0, 0, 0)); visibility = View.GONE }
+        root.addView(panel, FrameLayout.LayoutParams(-1, -1))
+        evening = EveningLayer(this)
+        root.addView(evening, FrameLayout.LayoutParams(-1, -1))
+        cheer = LinearLayout(this).apply { gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE; background = glassCard(30, solid = true); setPadding(dp(16), 0, dp(24), 0) }
+        root.addView(cheer, FrameLayout.LayoutParams(-2, dp(60), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(26) })
+        setContentView(root)
+        window.setBackgroundDrawable(null) // the page covers it anyway
+        if (demo == null) prefs.edit().remove("demo_sun").apply() else {
+            demoHour = intent.getIntExtra("demo_hour", -1)
+            prefs.edit().apply { // light and place of the screensaver
+                if (intent.hasExtra("demo_sun")) putFloat("demo_sun", intent.getFloatExtra("demo_sun", 0f)).putInt("demo_place", intent.getIntExtra("demo_place", 0)).putInt("demo_code", intent.getIntExtra("demo_code", 0)).putInt("demo_cover", intent.getIntExtra("demo_cover", 0)) else remove("demo_sun")
+                listOf("saver", "saver_theme", "saver_clock").forEach { k -> intent.getStringExtra("demo_$k")?.let { putString(k, it) } }
+            }.apply()
+        }
+        select(0, animate = false)
+        cards[0].view.requestFocus()
+        (tiles + CONSOLES + APPS).distinct().forEach(::paintArt)
+        reopenSettings.let { at -> if (at >= 0) { reopenSettings = -1; main.post { if (!isDestroyed) openSettings(at) } } }
+        if (Build.VERSION.SDK_INT >= 33) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(0) { goBack() }
+        }
+    }
+
+    override fun onNewIntent(i: Intent) {
+        super.onNewIntent(i)
+        if (demo != null) i.getStringExtra("demo_inputs")?.let { demo = it }
+        toStart()
+    }
+
+    /** The Home key leads to the first page from everywhere. */
+    private fun toStart() {
+        if (moving) endMove()
+        closePanel(); pages.leave(); closeFilm(all = true)
+        if (allApps.visibility == View.VISIBLE) closeAllApps()
+        if (!cards[selected].view.hasFocus()) cards[selected].view.requestFocus()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        AutoHome.guest = false; shown = true; touched = false
+        front = true; main.post(replanDrift); liveHeld = false; lastKey = SystemClock.elapsedRealtime(); planLive()
+        quick.forEach { it() }
+        settingRows.forEach { it.second() }
+        main.removeCallbacks(tick); tick.run()
+        refreshInstalled()
+        refreshPrograms()
+        try { contentResolver.registerContentObserver(WatchNext.URI, true, watchObserver) } catch (e: Exception) { }
+        if (!WatchNext.allowed(this) && !prefs.getBoolean("asked", false)) {
+            prefs.edit().putBoolean("asked", true).apply()
+            requestPermissions(arrayOf(WatchNext.PERMISSION), 1)
+        }
+        refreshMatches(); vpn.watch()
+        refreshInputs(); Inputs.watch(this, inputCallback, main)
+    }
+
+    private var weatherAsked = 0L
+    private var matchesAsked = 0L
+
+    /** Called every minute while the page is open, so nothing on it grows old. */
+    private fun refreshOld() {
+        val now = SystemClock.elapsedRealtime()
+        if (matchesAsked > 0 && now - matchesAsked > 30 * 60_000) refreshMatches()
+        if ((weather == null || now - weatherAt > 30 * 60_000) && (weatherAsked == 0L || now - weatherAsked > 5 * 60_000) && !worker.isShutdown) {
+            weatherAsked = now
+            worker.execute {
+                val w = Weather.load(this)
+                main.post { if (w != null) { weather = w; weatherAt = SystemClock.elapsedRealtime(); updateClock() } else weatherAsked = SystemClock.elapsedRealtime() - 4 * 60_000 }
+            }
+        }
+    }
+
+    override fun onPause() { super.onPause(); front = false; planDrift(); main.removeCallbacks(goLive); stopLive(); main.removeCallbacks(tick); vpn.unwatch(); Inputs.unwatch(this, inputCallback); contentResolver.unregisterContentObserver(watchObserver); if (moving) endMove() }
+    override fun onDestroy() { super.onDestroy(); worker.shutdownNow(); lookups.shutdownNow(); filmWork.shutdownNow(); quiet.shutdownNow() }
+
+    /** Android needs the memory, for example for a film: pictures that are not on screen go, and are loaded again when wanted. */
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_BACKGROUND) { posters.evictAll(); scenes.evictAll(); sharpArt.evictAll(); pages.forget() }
+    }
+
+    @Deprecated("Used before Android 13")
+    override fun onBackPressed() = goBack()
+
+    private fun goBack() = when {
+        moving -> endMove()
+        portBox.hasFocus() && panel.visibility != View.VISIBLE -> { hdmiItem.requestFocus(); Unit }
+        panel.visibility == View.VISIBLE -> closePanel()
+        pages.open -> pages.back()
+        filmPage.visibility == View.VISIBLE -> closeFilm()
+        settingRows.any { it.first.hasFocus() } -> { settingGroup?.requestFocus(); Unit }
+        allApps.visibility == View.VISIBLE -> if (searchField != null && allAppCards.any { it.view.hasFocus() }) toKeys() else closeAllApps()
+        watchBox.hasFocus() -> { cards[selected].view.requestFocus(); Unit }
+        AutoHome.on(this) -> { } // this is home: there is nothing to go back to
+        else -> finish()
+    }
+
+    // ---------- Layout ----------
+
+    /** Fixed destination for one arrow key, instead of Android's "nearest view" guess. */
+    internal fun View.onKey(code: Int, go: () -> Unit) {
+        val previous = keyRules.getOrPut(this) { HashMap() }
+        previous[code] = go
+        setOnKeyListener { v, k, e ->
+            val rule = keyRules[v]?.get(k)
+            if (rule != null && e.action == KeyEvent.ACTION_DOWN) rule()
+            rule != null
+        }
+    }
+
+    private val outfit by lazy { resources.getFont(R.font.outfit) }
+    /** The font in each weight, made once: a TV takes about 11 ms for it, and a page has dozens of texts. */
+    private val weights = HashMap<Int, android.graphics.Typeface>()
+    private fun outfit(weight: Int) = weights.getOrPut(weight) { android.graphics.Paint().apply { typeface = outfit; fontVariationSettings = "'wght' $weight" }.typeface }
+
+    /** weight: 100 (thin) to 900 (black). */
+    internal fun text(size: Float, color: Int = INK, weight: Int = 400) = TextView(this).apply {
+        textSize = size; setTextColor(color); typeface = outfit(weight); fontFeatureSettings = "'liga' 0"; includeFontPadding = false
+    }
+
+    // ---------- What all pages are made of ----------
+
+    /** The size of a large title, so that long ones fit too. */
+    internal fun titleSize(name: String) = if (name.length <= 16) 42f else if (name.length <= 28) 32f else 24f
+
+    /** Facts in small glass pills, one beside the other. */
+    internal inner class Chips : LinearLayout(this@MainActivity) {
+        private var shown: List<String> = emptyList()
+        fun show(facts: List<String>) {
+            if (facts == shown) return
+            shown = facts; removeAllViews()
+            facts.forEachIndexed { i, name -> addView(text(12.5f, tone(238, 255, 255, 255), 500).apply {
+                text = name; maxLines = 1; setPadding(dp(13), dp(6), dp(13), dp(6)); background = GradientDrawable().apply { cornerRadius = dp(14).toFloat(); setColor(tone(168, 58, 61, 70)) }
+            }, LayoutParams(-2, -2).apply { if (i > 0) leftMargin = dp(7) }) }
+        }
+    }
+
+    /** A sheet of dark (or bright) glass. solid: for text over anything that may lie behind it. */
+    internal fun glassCard(radius: Int, solid: Boolean = false) = GradientDrawable().apply {
+        cornerRadius = dp(radius).toFloat(); setStroke(dp(1), tone(48, 255, 255, 255))
+        setColor(if (Look.light) Color.argb(if (solid) 252 else 170, 250, 251, 253) else Color.argb(if (solid) 252 else 150, 22, 25, 32))
+    }
+
+    /** Colours of a glass button or tile, and of what is written on it: bright when it is chosen. */
+    private fun GradientDrawable.glass(chosen: Boolean, lit: Boolean = false) { setColor(if (chosen) INK else tone(if (lit) 74 else 34, 255, 255, 255)); setStroke(dp(1), tone(if (chosen) 0 else if (lit) 92 else 38, 255, 255, 255)) }
+
+    private fun buildHome(): View {
+        val page = FrameLayout(this)
+        heroBack = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        heroFront = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        liveBox = FrameLayout(this).apply { visibility = View.GONE }
+        page.addView(liveBox, FrameLayout.LayoutParams(-1, -1))
+        page.addView(heroBack, FrameLayout.LayoutParams(-1, -1))
+        page.addView(heroFront, FrameLayout.LayoutParams(-1, -1))
+        drift = Drift(this, listOf(heroBack, heroFront))
+        page.addView(drift, FrameLayout.LayoutParams(-1, -1))
+        fun shade(o: GradientDrawable.Orientation, vararg alphas: Int) = View(this).apply { background = GradientDrawable(o, alphas.map { tone(it, 7, 8, 11) }.toIntArray()) }
+        liveShade = FrameLayout(this).apply {
+            visibility = View.GONE
+            addView(shade(GradientDrawable.Orientation.LEFT_RIGHT, 225, 150, 45, 40, 95), FrameLayout.LayoutParams(-1, -1))
+            addView(shade(GradientDrawable.Orientation.BOTTOM_TOP, 250, 215, 95, 0), FrameLayout.LayoutParams(-1, dp(300), Gravity.BOTTOM))
+        }
+        page.addView(liveShade, FrameLayout.LayoutParams(-1, -1))
+
+        // Top line
+        greeting = text(17f, tone(205, 255, 255, 255))
+        clock = text(62f, weight = 200).apply { letterSpacing = -.02f }
+        dateLine = text(14f, tone(215, 255, 255, 255)).apply { gravity = Gravity.END; setLineSpacing(dp(4).toFloat(), 1f) }
+        val time = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; gravity = Gravity.END; isFocusable = true; isClickable = true; contentDescription = tr("Weather for the next days")
+            setPadding(dp(18), dp(4), dp(18), dp(12))
+            val bg = GradientDrawable().apply { cornerRadius = dp(22).toFloat(); setColor(Color.TRANSPARENT) }
+            background = bg
+            setOnFocusChangeListener { _, f -> bg.setColor(if (f) tone(40, 255, 255, 255) else Color.TRANSPARENT); bg.setStroke(dp(2), if (f) INK else Color.TRANSPARENT) }
+            setOnClickListener { openForecast() }
+            onKey(KeyEvent.KEYCODE_DPAD_LEFT) { (heroButton() ?: homeButton).requestFocus() }
+            onKey(KeyEvent.KEYCODE_DPAD_DOWN) { (if (matchStrip.visibility == View.VISIBLE) matchStrip else heroButton() ?: cards[selected].view).requestFocus() }
+            onKey(KeyEvent.KEYCODE_DPAD_UP) { }
+            onKey(KeyEvent.KEYCODE_DPAD_RIGHT) { }
+        }
+        clockBox = time
+        time.addView(clock, LinearLayout.LayoutParams(-2, -2))
+        time.addView(dateLine, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(4) })
+        vpnSign = buildVpnSign()
+        time.addView(vpnSign, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(8) })
+        page.addView(greeting, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { leftMargin = dp(104); topMargin = dp(44) })
+        page.addView(time, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.END).apply { rightMargin = dp(48 - 18); topMargin = dp(30 - 4) })
+
+        // Hero text
+        title = text(48f, weight = 600).apply { letterSpacing = -.025f; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(430) }
+        subtitle = Chips()
+        fun pill(click: () -> Unit, left: () -> View, right: () -> View) = text(14.5f, weight = 500).apply {
+            isFocusable = true; isClickable = true
+            setPadding(dp(24), dp(11), dp(24), dp(11))
+            val bg = GradientDrawable().apply { cornerRadius = dp(24).toFloat() }
+            background = bg
+            fun paint(f: Boolean) {
+                bg.glass(f)
+                setTextColor(if (f) tone(16, 17, 22) else INK)
+            }
+            paint(false)
+            setOnClickListener { click() }
+            onKey(KeyEvent.KEYCODE_DPAD_LEFT) { left().requestFocus() }
+            onKey(KeyEvent.KEYCODE_DPAD_DOWN) { cards[selected].view.requestFocus() }
+            onKey(KeyEvent.KEYCODE_DPAD_RIGHT) { right().requestFocus() }
+            onKey(KeyEvent.KEYCODE_DPAD_UP) { clockBox.requestFocus() }
+            setOnFocusChangeListener { v, f ->
+                paint(f); v.animate().scaleX(if (f) 1.06f else 1f).scaleY(if (f) 1.06f else 1f).setDuration(140)
+            }
+        }
+        fun beyond() = if (matchStrip.visibility == View.VISIBLE) matchStrip else clockBox
+        installButton = pill({ open(selected) }, { homeButton }, { beyond() }).apply { text = tr("Install"); visibility = View.INVISIBLE }
+        liveButton = pill({ if (liveId == null) startLive() else { liveHeld = true; stopLive() } }, { homeButton }, { moreButton }).apply { text = LIVE; visibility = View.GONE }
+        moreButton = pill({ if (showsGame()) pages.sport(game) { moreButton } else tiles[selected].let { t -> if (t.isConsole) pages.console(t) { moreButton.takeIf { it.visibility == View.VISIBLE } } } },
+            { if (liveButton.visibility == View.VISIBLE) liveButton else homeButton }, { beyond() }).apply { visibility = View.GONE }
+        // The padding is room for the button, which grows when it is chosen.
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(12), 0, dp(12), dp(12)) }
+        texts.addView(subtitle, LinearLayout.LayoutParams(-2, dp(29)))
+        texts.addView(title, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
+        texts.addView(LinearLayout(this).apply {
+            clipChildren = false; clipToPadding = false
+            addView(installButton); addView(liveButton); addView(moreButton, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(10) })
+        }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(20) })
+        page.addView(texts, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { leftMargin = dp(104 - 12); topMargin = dp(134) })
+
+        // Apps
+        hint = text(14f, tone(190, 255, 255, 255), 500).apply { text = LABEL }
+        line = tileLine()
+        halo = Artwork.halo(dp(CARD_W) / 2, dp(CARD_H) / 2, dp(HALO) / 2, dp(16) / 2f)
+        fillRow()
+        row = scroller(line)
+        appsBox = rowBox(hint, row)
+        page.addView(appsBox, FrameLayout.LayoutParams(-1, dp(210), Gravity.BOTTOM))
+
+        watchBox = buildWatch().apply { alpha = 0f; translationY = dp(70).toFloat(); visibility = View.INVISIBLE }
+        page.addView(watchBox, FrameLayout.LayoutParams(-1, -1))
+        peek = text(12.5f, tone(165, 255, 255, 255), 500).apply { text = "$WATCH_LABEL  ▾"; visibility = View.GONE }
+        page.addView(peek, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { leftMargin = dp(104); bottomMargin = dp(13) })
+        matchStrip = buildMatchStrip()
+        page.addView(matchStrip, FrameLayout.LayoutParams(-2, dp(38), Gravity.BOTTOM or Gravity.END).apply { rightMargin = dp(48); bottomMargin = dp(162) })
+        heroTexts = listOf(greeting, texts, dateLine, vpnSign, matchStrip)
+        page.addView(buildRail(listOf(greeting, texts, hint, watchHead, peek)), FrameLayout.LayoutParams(dp(RAIL), -1))
+        return page
+    }
+
+    private fun tileLine() = LinearLayout(this).apply { clipChildren = false; clipToPadding = false; setPadding(dp(36), dp(40), dp(60), dp(46)) }
+
+    private fun scroller(content: View) = HorizontalScrollView(this).apply {
+        isHorizontalScrollBarEnabled = false; isHorizontalFadingEdgeEnabled = true; setFadingEdgeLength(dp(34)); overScrollMode = View.OVER_SCROLL_NEVER; isFocusable = false
+        clipChildren = true; addView(content) // tiles must not slide over the left menu
+    }
+
+    private fun rowBox(label: View, tiles: View) = FrameLayout(this).apply {
+        addView(label, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM or Gravity.START).apply { leftMargin = dp(104); bottomMargin = dp(172) })
+        addView(tiles, FrameLayout.LayoutParams(-1, dp(CARD_H + 86), Gravity.BOTTOM).apply { leftMargin = dp(68) })
+    }
+
+    // ---------- Left menu: quiet icons, opens with labels when reached ----------
+
+    private fun buildRail(covered: List<View>): View {
+        val curtain = View(this).apply {
+            alpha = 0f
+            background = GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, intArrayOf(tone(255, 7, 8, 11), tone(250, 7, 8, 11), tone(225, 7, 8, 11), tone(80, 7, 8, 11), tone(0, 7, 8, 11))).apply { setDither(true) }
+        }
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), dp(32), 0, dp(26)) }
+        rail = list
+        railSync = {
+            val now = list.hasFocus()
+            curtain.animate().alpha(if (now) 1f else 0f).setDuration(200)
+            covered.forEach { it.animate().alpha(if (now || (watching >= 0 && it in heroTexts)) 0f else 1f).setDuration(160) }
+            // The tiles step aside, so that none is half hidden behind the menu.
+            for (v in listOf(row, watchRow, dockRow)) v.animate().translationX(if (now) dp(ASIDE).toFloat() else 0f).setDuration(220).setInterpolator(DecelerateInterpolator())
+            unfoldPorts(portsOpen())
+            (railTop + railEnd).forEach { it.labels.animate().alpha(if (now) 1f else 0f).translationX(if (now) 0f else -dp(10).toFloat()).setDuration(200) }
+        }
+        homeButton = RailItem(R.drawable.ic_home, "Home", active = true) { cards[selected].view.requestFocus() }
+        railTop = listOf(homeButton,
+            RailItem(R.drawable.ic_search, tr("Search")) { openSearch() },
+            RailItem(R.drawable.ic_apps, tr("All apps")) { openAllApps() },
+            RailItem(R.drawable.ic_input, tr("HDMI inputs")) { enterPorts() }.also { hdmiItem = it })
+        hdmiItem.onKey(KeyEvent.KEYCODE_DPAD_RIGHT) { if (portBox.childCount > 0) enterPorts() else cards[selected].view.requestFocus() }
+        railEnd = RailItem(R.drawable.ic_settings, tr("Settings")) { openQuick() }
+        fun size() = LinearLayout.LayoutParams(dp(212), dp(42)).apply { bottomMargin = dp(6) }
+        railTop.forEach { list.addView(it, size()) }
+        // The ports unfold here, below their menu entry and lined up with its name.
+        portBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; alpha = 0f }
+        list.addView(portBox, LinearLayout.LayoutParams(dp(212 - 28), 0).apply { leftMargin = dp(28) })
+        list.addView(View(this), LinearLayout.LayoutParams(1, 0, 1f))
+        list.addView(railEnd, size())
+        fillPorts()
+        return FrameLayout(this).apply { addView(curtain, FrameLayout.LayoutParams(dp(270), -1)); addView(list, FrameLayout.LayoutParams(-1, -1))
+        }
+    }
+
+    private fun portsOpen() = hdmiItem.hasFocus() || portBox.hasFocus()
+
+    private fun unfoldPorts(open: Boolean) {
+        val to = if (open) portBox.childCount * dp(PORT_H) else 0
+        if (to == portBoxTarget) return
+        portBoxTarget = to
+        portBox.animate().alpha(if (open) 1f else 0f).setDuration(if (open) 240 else 120)
+        ValueAnimator.ofInt(portBox.layoutParams.height, to).apply {
+            duration = 200; interpolator = DecelerateInterpolator()
+            addUpdateListener { if (portBoxTarget == to) { portBox.layoutParams.height = it.animatedValue as Int; portBox.requestLayout() } }
+            start()
+        }
+    }
+
+    /** Goes to the port that is on, else to the first. */
+    private fun enterPorts() {
+        if (portBox.childCount == 0) return say(tr("No HDMI input found"))
+        portBox.getChildAt(ports().indexOfFirst { it.connected == true }.coerceAtLeast(0)).requestFocus()
+    }
+
+    private fun allPorts() = inputRows.filter { it.port.contains("HDMI", true) }
+
+    /** The ports worth showing: something is on there, or it is known what is plugged in. All of them if that leaves none. */
+    private fun ports() = allPorts().let { all -> if (prefs.getBoolean("all_ports", false)) all else
+        all.filter { it.connected == true || consoleOn(it) != null || it.title != it.port }.ifEmpty { all } }
+
+    /** The menu from top to bottom, with the ports while they are unfolded. */
+    private fun railItems(): List<View> = railTop + (if (portsOpen()) (0 until portBox.childCount).map(portBox::getChildAt) else emptyList()) + railEnd
+
+    /** One menu line: icon (with a green dot when something is on), then name and detail once the menu is open. */
+    private inner class RailItem(icon: Int, name: String, detail: String? = null, on: Boolean = false, active: Boolean = false, inPorts: Boolean = false, action: () -> Unit) : LinearLayout(this@MainActivity) {
+        val labels = LinearLayout(context).apply { orientation = VERTICAL; if (!inPorts) { alpha = 0f; translationX = -dp(10).toFloat() } }
+        private val dot = View(context).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.rgb(48, 209, 88)) } }
+        fun showDot(on: Boolean) { dot.visibility = if (on) View.VISIBLE else View.GONE }
+        init {
+            val image = ImageView(context).apply { setImageResource(icon); scaleType = ImageView.ScaleType.CENTER_INSIDE; setPadding(dp(11), dp(10), dp(11), dp(10)) }
+            showDot(on)
+            val title = text(if (inPorts) 14f else 15f, weight = 500).apply { text = name; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+            val small = text(if (inPorts) 11f else 11.5f).apply { text = detail; visibility = if (detail == null) View.GONE else View.VISIBLE }
+            labels.addView(title); labels.addView(small, LayoutParams(-2, -2).apply { topMargin = dp(2) })
+            val bg = GradientDrawable().apply { cornerRadius = dp(14).toFloat() }
+            fun paint(f: Boolean) {
+                bg.setColor(if (f) INK else Color.TRANSPARENT)
+                val ink = if (f) tone(16, 17, 22) else INK
+                image.setColorFilter(ink); image.imageAlpha = if (f || active || on) 255 else 130
+                title.setTextColor(if (f) ink else tone(225, 255, 255, 255))
+                small.setTextColor(if (f) tone(80, 83, 92) else tone(165, 255, 255, 255))
+            }
+            paint(false)
+            gravity = Gravity.CENTER_VERTICAL; background = bg; isFocusable = true; isClickable = true
+            contentDescription = listOfNotNull(name, detail).joinToString(", ")
+            if (inPorts) addView(FrameLayout(context).apply { addView(dot, FrameLayout.LayoutParams(dp(7), dp(7), Gravity.CENTER)) }, LayoutParams(dp(22), -1))
+            else addView(FrameLayout(context).apply {
+                addView(image, FrameLayout.LayoutParams(-1, -1))
+                addView(dot, FrameLayout.LayoutParams(dp(8), dp(8), Gravity.TOP or Gravity.END).apply { topMargin = dp(8); rightMargin = dp(6) })
+            }, LayoutParams(dp(44), dp(42)))
+            addView(labels, LayoutParams(0, -2, 1f).apply { leftMargin = dp(if (inPorts) 0 else 6); rightMargin = dp(8) })
+            setOnFocusChangeListener { _, f -> paint(f); main.post(railSync) }
+            setOnClickListener { action() }
+            // Up and Down never leave the menu, whatever lies next to it on the page. Up from the top goes to the bottom.
+            onKey(KeyEvent.KEYCODE_DPAD_UP) { railItems().let { it[(it.indexOf(this) - 1 + it.size) % it.size].requestFocus() } }
+            onKey(KeyEvent.KEYCODE_DPAD_DOWN) { railItems().let { it[minOf(it.indexOf(this) + 1, it.lastIndex)].requestFocus() } }
+            onKey(KeyEvent.KEYCODE_DPAD_RIGHT) { cards[selected].view.requestFocus() }
+            if (inPorts) onKey(KeyEvent.KEYCODE_DPAD_LEFT) { hdmiItem.requestFocus() }
+        }
+    }
+
+    /** The HDMI ports in the menu, and the green dot on its menu entry. */
+    private fun fillPorts() {
+        val focused = (0 until portBox.childCount).firstOrNull { portBox.getChildAt(it).hasFocus() }
+        (0 until portBox.childCount).forEach { keyRules.remove(portBox.getChildAt(it)) }
+        portBox.removeAllViews()
+        hdmiItem.showDot(ports().any { it.connected == true })
+        ports().forEachIndexed { i, r ->
+            val console = consoleOn(r)
+            val name = console?.name ?: r.title
+            val detail = listOfNotNull(r.port.takeIf { it != name }, if (r.connected == true) tr("On") else null).joinToString("  ·  ")
+            val item = RailItem(if (console != null) R.drawable.ic_gamepad else R.drawable.ic_hdmi, name, detail.ifEmpty { null }, on = r.connected == true, inPorts = true) { openInput(r.id) }
+            item.setOnLongClickListener { namedPort = i; choosePort(r); true }
+            portBox.addView(item, LinearLayout.LayoutParams(-1, dp(PORT_H)))
+        }
+        if (focused != null) (portBox.getChildAt(minOf(focused, portBox.childCount - 1)) ?: hdmiItem).requestFocus()
+        railSync()
+    }
+
+    // ---------- Cards ----------
+
+    private fun names(key: String) = prefs.getStringSet(key, emptySet())!!
+    private val ownTiles = HashMap<String, Tile>()
+
+    /** Tile of an app that was added on the TV, in the colour of its icon. */
+    private fun ownTile(pkg: String): Tile? = try {
+        val info = packageManager.getApplicationInfo(pkg, 0)
+        ownTiles.getOrPut(pkg) {
+            val colour = Artwork.mainColour(packageManager.getApplicationIcon(info))
+            Tile(packageManager.getApplicationLabel(info).toString(), "App", Scene.OWN, colour, Artwork.mix(colour, Color.rgb(16, 18, 24), .66f), packages = listOf(pkg))
+        }
+    } catch (e: Exception) { null } // no longer installed
+
+    internal fun orderedApps(): List<Tile> {
+        val order = prefs.getString("order", "")!!.split("|")
+        val all = APPS.filter { it.name !in names("removed") } + names("added").sorted().mapNotNull(::ownTile)
+        val mine = all.sortedBy { t -> order.indexOf(t.name).let { if (it < 0) all.size + 99 else it } }
+        return if (game == null) mine else mine.sortedBy { it.name != matchApp } // in front while there is a match
+    }
+
+    /** Puts an app on the home screen or takes it off. False if it was the last one. */
+    private fun setOnHome(t: Tile, yes: Boolean): Boolean {
+        if (!yes && orderedApps().size <= 1) { say(tr("At least one app has to stay on Home")); return false }
+        val builtIn = t in APPS
+        val key = if (builtIn) "removed" else "added"
+        val id = if (builtIn) t.name else t.packages.first()
+        prefs.edit().putStringSet(key, if (yes != builtIn) names(key) + id else names(key) - id).apply()
+        rebuildTiles()
+        say(if (yes) tr("%s is on Home", t.name) else tr("%s is no longer on Home", t.name))
+        return true
+    }
+
+    private fun rebuildTiles() {
+        val current = tiles.getOrNull(selected)
+        val at = selected
+        tiles.clear(); tiles.addAll(activeConsoles().map { it.first } + orderedApps())
+        fillRow()
+        tiles.forEach(::paintArt)
+        select(tiles.indexOf(current).let { if (it >= 0) it else at.coerceIn(0, tiles.lastIndex) }, animate = false)
+        showTile(selected)
+    }
+
+    private fun drawing(tile: Tile, k: Float = 1f) = if (tile.scene == Scene.OWN) try { Artwork.app(tile.accent, packageManager.getApplicationIcon(tile.packages.first()), k) } catch (e: Exception) { Artwork.draw(tile, k) } else Artwork.draw(tile, k)
+
+    /** The last few backgrounds at the full size of the page. All of them would take too much of the TV's memory. */
+    private val sharpArt = android.util.LruCache<String, Bitmap>(4)
+    private var sharpening = false
+
+    /** Once a background has stood still for a moment, its finer version takes its place. */
+    private val sharpen = object : Runnable { override fun run() {
+        val tile = tiles.getOrNull(selected) ?: return
+        val name = if (showsGame()) gameArt else tile.name; val rough = art[name] ?: return
+        if (watching >= 0 || shownPicture() !== rough || quiet.isShutdown) return
+        if (sharpening) { main.postDelayed(this, 200); return }
+        val match = game.takeIf { name == gameArt }
+        sharpening = true
+        quiet.execute {
+            val big = if (match != null) Artwork.match(Football.badge(match.homeId, true), Football.badge(match.awayId, true), Artwork.SHARP) else drawing(tile, Artwork.SHARP)
+            val fine = Artwork.backdrop(big, photo = match != null && Look.light, sharp = Artwork.SHARP, turn = match == null && !Artwork.hasLight(tile)); big.recycle()
+            main.post {
+                sharpening = false
+                if (!isDestroyed && art[name] === rough) { sharpArt.put(name, fine); if (shownPicture() === rough) heroFront.setImageBitmap(fine) }
+            }
+        }
+    } }
+    private val replanDrift = Runnable { if (!isDestroyed) planDrift() }
+
+    /** Moves the background when that is wanted. Behind other pages it stands still by itself, as nothing is drawn there. */
+    private fun planDrift() {
+        drift.accent = if (watching >= 0 || showsGame()) null else tiles.getOrNull(selected)?.accent
+        drift.running = front && !liveSeen && prefs.getBoolean("animated", false)
+    }
+    private fun shownPicture() = (heroFront.drawable as? BitmapDrawable)?.bitmap
+
+    private fun paintArt(tile: Tile) {
+        if (tile.name in art || worker.isShutdown) return
+        worker.execute {
+            val big = drawing(tile)
+            val back = Artwork.backdrop(big, turn = !Artwork.hasLight(tile))
+            val still = Bitmap.createScaledBitmap(Bitmap.createBitmap(big, 400, 25, 800, 450), 400, 225, true)
+            big.recycle()
+            main.post {
+                art[tile.name] = back; stills[tile.name] = still
+                val i = tiles.indexOf(tile)
+                if (watching < 0 && i >= 0 && i == selected) showHero(i, animate = false)
+                programs.forEachIndexed { n, p -> if (tileOf(p) === tile) bindProgram(n) }
+            }
+        }
+    }
+
+    private fun fillRow() {
+        cards.forEach { keyRules.remove(it.view) }
+        cards.clear(); line.removeAllViews()
+        tiles.indices.forEach { i -> line.addView(card(i), LinearLayout.LayoutParams(dp(CARD_W), dp(CARD_H)).apply { rightMargin = dp(18) }) }
+    }
+
+    private fun card(i: Int): View {
+        val c = newCard(click = { open(i) }) { v -> if (cards.getOrNull(i)?.view === v) { leaveWatch(); select(i, animate = true); showTile(i) } }
+        c.view.setOnLongClickListener { tileMenu(tiles[i]); true }
+        c.view.staysIn(tiles.size, i) { cards[it].view }
+        c.view.onKey(KeyEvent.KEYCODE_DPAD_UP) { (heroButton() ?: if (matchStrip.visibility == View.VISIBLE) matchStrip else clockBox).requestFocus() }
+        c.view.onKey(KeyEvent.KEYCODE_DPAD_DOWN) { programCards.firstOrNull()?.view?.requestFocus() }
+        cards.add(c)
+        bind(i)
+        return c.cell
+    }
+
+    /** The two rows lie on top of each other, so Left and Right name their neighbour. Left of the first is the menu. */
+    private fun View.staysIn(size: Int, i: Int, at: (Int) -> View) {
+        onKey(KeyEvent.KEYCODE_DPAD_LEFT) { (if (i > 0) at(i - 1) else homeButton).requestFocus() }
+        onKey(KeyEvent.KEYCODE_DPAD_RIGHT) { if (i < size - 1) at(i + 1).requestFocus() }
+    }
+
+    /** An empty tile that grows and glows when it is reached. */
+    private fun newCard(w: Int = CARD_W, h: Int = CARD_H, halo: Int = HALO, click: () -> Unit, reached: (View) -> Unit): Card {
+        val radius = dp(16).toFloat()
+        val face = GradientDrawable().apply { cornerRadius = radius }
+        val logo = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        val word = text(23f, Color.WHITE, 700).apply { gravity = Gravity.CENTER; letterSpacing = -.02f; maxLines = 1 }
+        val frame = GradientDrawable().apply { cornerRadius = radius }
+        val glow = ImageView(this).apply { setImageBitmap(this@MainActivity.halo); scaleType = ImageView.ScaleType.FIT_XY; alpha = 0f }
+        val cell = FrameLayout(this).apply { clipChildren = false; clipToPadding = false }
+        val view = FrameLayout(this).apply {
+            isFocusable = true; isClickable = true; background = face; foreground = frame
+            outlineProvider = object : ViewOutlineProvider() {
+                override fun getOutline(v: View, o: Outline) = o.setRoundRect(0, 0, v.width, v.height, radius)
+            }
+            clipToOutline = true
+            addView(logo, FrameLayout.LayoutParams(-1, -1, Gravity.CENTER))
+            addView(word, FrameLayout.LayoutParams(-1, -1))
+            setOnClickListener { click() }
+        }
+        val c = Card(view, cell, logo, word, frame, face, glow)
+        view.setOnFocusChangeListener { v, f ->
+            outline(c, f)
+            val s = if (f) 1.1f else 1f
+            for (x in listOf(v, glow)) x.animate().scaleX(s).scaleY(s).alpha(if (x === glow && !f) 0f else 1f).setDuration(200).setInterpolator(DecelerateInterpolator())
+            cell.translationZ = if (f) 1f else 0f
+            if (f) reached(v)
+        }
+        cell.addView(glow, FrameLayout.LayoutParams(dp(w + 2 * halo), dp(h + 2 * halo), Gravity.TOP or Gravity.START).apply { leftMargin = -dp(halo); topMargin = -dp(halo) })
+        cell.addView(view, FrameLayout.LayoutParams(-1, -1))
+        return c
+    }
+
+    private fun showTile(i: Int) = row.post { cards.getOrNull(i)?.let { row.smoothScrollTo(maxOf(0, it.cell.left - dp(232)), 0) } }
+
+    private fun outline(c: Card, focused: Boolean) = when {
+        focused && moving -> c.frame.setStroke(dp(4), INK)
+        focused -> c.frame.setStroke(dp(2), tone(235, 255, 255, 255))
+        else -> c.frame.setStroke(dp(1), tone(28, 255, 255, 255))
+    }
+
+    private val darkPictures = HashMap<Any, Drawable>()
+    private fun darkTiles() = !Look.light && prefs.getBoolean("dark_tiles", true)
+    private fun goesDark(t: Tile) = darkTiles() && Dark.white(t.face)
+    private fun faceOf(t: Tile) = if (goesDark(t) || (darkTiles() && Dark.black(t.face))) Dark.FACE else t.face
+    private val logoIds = HashMap<String, Int>()
+    /** 0 when this copy of the app was built without the logo. */
+    private fun logoId(t: Tile) = if (t.logo.isEmpty()) 0 else logoIds.getOrPut(t.logo) { resources.getIdentifier(t.logo, "drawable", packageName) }
+    private fun logoOf(t: Tile): Drawable = if (!goesDark(t)) getDrawable(logoId(t))!! else darkPictures.getOrPut(t.logo) {
+        BitmapDrawable(resources, Dark.recolour(BitmapFactory.decodeResource(resources, logoId(t), BitmapFactory.Options().apply { inScaled = false }), Dark::lettering))
+    }
+    /** An app's own banner; darkened if it is a logo on white. */
+    private fun bannerOf(pkg: String, banner: Drawable): Drawable = if (!darkTiles()) banner else synchronized(darkPictures) { darkPictures.getOrPut(pkg) {
+        val b = Dark.picture(banner)
+        if (Dark.hasWhiteEdge(b)) BitmapDrawable(resources, Dark.onWhite(b)) else banner
+    } }
+
+    /** Fills tile i: the original logo, else the app's own banner, else its icon, else its name. */
+    private fun bind(i: Int) {
+        val c = cards[i]; val t = tiles[i]
+        val app = if (logoId(t) == 0) installed(t)?.component else null
+        val banner = app?.let { a -> try { (packageManager.getActivityBanner(a) ?: packageManager.getApplicationBanner(a.packageName))?.let { bannerOf(a.packageName, it) } } catch (e: Exception) { null } }
+        val icon = if (banner == null && app != null) packageManager.getApplicationIcon(app.packageName) else null
+        c.view.contentDescription = t.name
+        c.face.setColor(faceOf(t)); c.glow.setColorFilter(Artwork.mix(t.accent, Color.WHITE, .12f))
+        if (logoId(t) != 0) c.logo.setImageDrawable(logoOf(t)) else c.logo.setImageDrawable(banner ?: icon)
+        c.logo.scaleType = if (banner != null) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
+        if (logoId(t) != 0) c.logo.setPadding(dp(24), dp(20), dp(24), dp(20)) else (if (icon != null) dp(20) else 0).let { c.logo.setPadding(it, it, it, it) }
+        c.word.text = if (logoId(t) == 0 && banner == null && icon == null) t.name else ""
+        c.word.setTextColor(t.ink)
+        outline(c, c.view.hasFocus())
+    }
+
+    // ---------- Hero ----------
+
+    private fun select(i: Int, animate: Boolean) {
+        val changed = i != selected
+        selected = i
+        if (watching >= 0) return
+        writeTitle()
+        updateState()
+        planLive()
+        if (changed || !animate) showHero(i, animate)
+        if (changed && animate) slideTexts()
+        placeStrip()
+    }
+
+    private fun writeTitle() {
+        val s = if (showsGame()) result(game!!)?.let { "${it.home} – ${it.away}" } ?: game!!.teams else tiles[selected].name
+        title.textSize = s.length.let { if (it <= 14) 48f else if (it <= 20 && !showsGame()) 40f else if (it <= 20) 38f else if (showsGame()) 30f else 32f }
+        title.text = s
+    }
+
+    private fun slideTexts() {
+        for (v in listOf(title, subtitle)) {
+            v.animate().cancel(); v.alpha = 0f; v.translationX = dp(18).toFloat()
+            v.animate().alpha(1f).translationX(0f).setDuration(260).setInterpolator(DecelerateInterpolator())
+        }
+    }
+
+    private fun showHero(i: Int, animate: Boolean) = if (liveShows()) revealLive() else showArt(if (showsGame(i) && gameArt in art) gameArt else tiles[i].name, animate)
+
+    /** Everything in black and white on a match day, except the badges. */
+    private fun showArt(name: String, animate: Boolean) {
+        val rough = art[name] ?: return; val fine = sharpArt.get(name)
+        showPicture(fine ?: rough, animate, if (game != null && !name.startsWith("match ")) GREY else null)
+        main.removeCallbacks(sharpen); if (fine == null) main.postDelayed(sharpen, 110)
+    }
+
+    private fun showPicture(next: Bitmap, animate: Boolean, filter: android.graphics.ColorFilter? = null) {
+        val fromLive = liveSeen
+        main.removeCallbacks(replanDrift); main.post(replanDrift)
+        if (fromLive) { liveSeen = false; liveShade.animate().cancel(); liveShade.visibility = View.GONE }
+        else if (shownPicture() === next) { heroFront.colorFilter = filter; return }
+        heroFront.animate().cancel()
+        heroBack.setImageDrawable(heroFront.drawable); heroBack.colorFilter = heroFront.colorFilter; heroFront.colorFilter = filter
+        heroFront.setImageBitmap(next)
+        // The old picture is only drawn while the new one fades in over it.
+        if (animate) {
+            heroBack.visibility = if (fromLive) View.INVISIBLE else View.VISIBLE; heroFront.alpha = 0f
+            heroFront.animate().alpha(1f).setDuration(450).withEndAction { heroBack.visibility = View.INVISIBLE }
+        } else { heroFront.alpha = 1f; heroBack.visibility = View.INVISIBLE }
+    }
+
+    private fun updateState() {
+        if (watching >= 0) return showProgram()
+        val t = tiles[selected]
+        val ready = t.isConsole || installed(t) != null || demo?.contains("apps") == true
+        subtitle.show(if (showsGame()) gameLine(game!!) else if (t.isConsole) listOfNotNull(consoleRow(t)?.port)
+            else listOf(if (ready && t.scene == Scene.SHIELD) (if (vpnOn) tr("VPN on") else tr("VPN off")) else if (ready) tr(t.subtitle) else tr("Not installed on this TV")))
+        // OK on the tile opens an app. Without a button its place stays free, so that the title does not jump from tile to tile.
+        val more = t.isConsole || showsGame()
+        val leaving = if (t.isConsole) installButton.hasFocus() else liveButton.hasFocus() || (ready && installButton.hasFocus()) || (!more && moreButton.hasFocus())
+        if (leaving) cards[selected].view.requestFocus()
+        installButton.visibility = if (t.isConsole || (ready && more)) View.GONE else if (ready) View.INVISIBLE else View.VISIBLE
+        liveButton.visibility = if (t.isConsole) View.VISIBLE else View.GONE
+        moreButton.visibility = if (more) View.VISIBLE else View.GONE; moreButton.text = if (t.isConsole) tr("What is new") else tr("The match")
+        (moreButton.layoutParams as ViewGroup.MarginLayoutParams).leftMargin = if (t.isConsole || !ready) dp(10) else 0
+        liveButton.text = if (liveId != null && consoleRow(t)?.id == liveId) tr("Stop") else LIVE
+    }
+
+    private fun updateClock() {
+        val now = Date()
+        val cal = Calendar.getInstance()
+        val hour = if (demoHour >= 0) demoHour else cal.get(Calendar.HOUR_OF_DAY)
+        evening.level = if (prefs.getBoolean("evening", true)) Evening.level(hour * 60 + cal.get(Calendar.MINUTE)) else 0f
+        val hello = when (hour) { in 5..12 -> tr("Good morning"); in 13..17 -> tr("Good afternoon"); else -> tr("Good evening") }
+        val day = SimpleDateFormat("EEEE d MMMM", Lang.locale).format(now)
+        greeting.text = hello
+        val off = SleepTimer.at(this)
+        dateLine.text = listOfNotNull(day, weather?.text, if (off > 0) tr("Turns off at %s", Clock.time(off)) else null).joinToString("\n")
+        clock.text = Clock.half(now)?.let { half -> android.text.SpannableString("${Clock.big(now)} $half").apply { setSpan(android.text.style.RelativeSizeSpan(.32f), length - 3, length, 0) } } ?: Clock.big(now)
+        if (matches.isNotEmpty() || sports.isNotEmpty()) { syncGame(); showMatch(); refreshScore() }
+    }
+
+    // ---------- Apps ----------
+
+    internal fun installed(t: Tile): Intent? = t.packages.firstNotNullOfOrNull {
+        packageManager.getLeanbackLaunchIntentForPackage(it) ?: packageManager.getLaunchIntentForPackage(it)
+    }
+
+    private fun refreshInstalled() {
+        if (tiles.filter { !it.isConsole } != orderedApps()) { // an added app was uninstalled
+            val inRow = cards[selected].view.hasFocus()
+            rebuildTiles()
+            if (inRow) cards[selected].view.requestFocus()
+        }
+        tiles.indices.forEach(::bind)
+        updateState()
+    }
+
+    private fun open(i: Int) { open(tiles[i]) }
+
+    internal fun open(t: Tile) {
+        if (t.isConsole) { consoleRow(t)?.let { openInput(it.id) }; return }
+        val app = installed(t)
+        if (app != null) launch(app, tr("Cannot open %s", t.name))
+        else launch(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${t.packages.first()}")), tr("Play Store not available"))
+    }
+
+    private fun launch(intent: Intent, error: String) = try {
+        startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    } catch (e: Exception) { say(error) }
+
+    private fun say(s: String) = Toast.makeText(this, s, Toast.LENGTH_LONG).show()
+
+    // ---------- Continua a guardare ----------
+
+    override fun onRequestPermissionsResult(code: Int, names: Array<String>, results: IntArray) {
+        if (code != 3) return refreshPrograms()
+        val then = afterPhotos; afterPhotos = null
+        if (OwnPhotos.allowed(this)) then?.invoke() else say(tr("Without the permission no photos can be shown"))
+    }
+
+    private fun refreshPrograms() {
+        if (worker.isShutdown) return
+        worker.execute {
+            val found = if (demo?.contains("watch") == true) WatchNext.DEMO else WatchNext.read(this)
+            main.post { if (found != programs && !isDestroyed) fillPrograms(found) }
+        }
+    }
+
+    /** What the chosen title is, over a large picture of it; below, posters of which the chosen one is wide, and a dock with the apps. */
+    private fun buildWatch(): FrameLayout {
+        watchTitle = text(42f, weight = 600).apply { letterSpacing = -.02f; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(600) }
+        watchFacts = Chips()
+        watchAbout = text(14f, tone(195, 255, 255, 255)).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(520); setLineSpacing(dp(3).toFloat(), 1f) }
+        watchHead = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(text(14f, tone(190, 255, 255, 255), 500).apply { text = WATCH_LABEL })
+            addView(watchFacts, LinearLayout.LayoutParams(-2, dp(29)).apply { topMargin = dp(12) })
+            addView(watchTitle, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(9) })
+            addView(watchAbout, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(9) })
+        }
+        watchLine = LinearLayout(this).apply { setPadding(dp(36), dp(6), dp(60), 0); clipChildren = false; clipToPadding = false }
+        watchRow = scroller(watchLine)
+        dock = LinearLayout(this).apply { setPadding(dp(14), dp(12), dp(4), dp(12)); clipChildren = false; clipToPadding = false }
+        dockRow = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; isFocusable = false; clipToOutline = true
+            background = glassCard(24)
+            addView(dock)
+        }
+        return FrameLayout(this).apply {
+            addView(watchHead, FrameLayout.LayoutParams(-2, -2).apply { leftMargin = dp(104); topMargin = dp(36) })
+            addView(watchRow, FrameLayout.LayoutParams(-1, dp(POSTER_H + 40)).apply { leftMargin = dp(68); topMargin = dp(216) })
+            addView(dockRow, FrameLayout.LayoutParams(-2, dp(80), Gravity.BOTTOM).apply { leftMargin = dp(104); rightMargin = dp(48); bottomMargin = dp(26) })
+        }
+    }
+
+    /** One title: the picture of its app and wide while it is chosen, a tall poster without writing otherwise. */
+    private inner class Poster(val p: Program, i: Int) : LinearLayout(this@MainActivity) {
+        val picture = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        private val cover = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP }
+        private val frame = GradientDrawable().apply { cornerRadius = dp(16).toFloat() }
+        private val name = text(12.5f, tone(215, 255, 255, 255), 500).apply { text = p.title; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        private val bar = LinearLayout(context).apply {
+            background = GradientDrawable().apply { cornerRadius = dp(2).toFloat(); setColor(Color.argb(95, 255, 255, 255)) }; clipToOutline = true
+            addView(View(context).apply { setBackgroundColor(Color.WHITE) }, LayoutParams(0, -1, p.progress)); addView(View(context), LayoutParams(0, -1, 1f - p.progress))
+            visibility = if (p.progress > 0f) View.VISIBLE else View.GONE
+        }
+        val view: FrameLayout = FrameLayout(context).apply {
+            isFocusable = true; isClickable = true; foreground = frame; contentDescription = p.title
+            background = GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(tone(30, 32, 40)) }; clipToOutline = true
+            addView(picture, FrameLayout.LayoutParams(-1, -1))
+            addView(cover, FrameLayout.LayoutParams(-1, -1))
+            addView(bar, FrameLayout.LayoutParams(-1, dp(3), Gravity.BOTTOM).apply { setMargins(dp(12), 0, dp(12), dp(10)) })
+            setOnClickListener { resume(i) }
+            setOnFocusChangeListener { v, f -> edge(f); if (f && programCards.getOrNull(i)?.view === v) enterWatch(i) }
+        }
+        private var wide = false
+        private val pill = text(11f, weight = 600).apply { setPadding(dp(8), dp(3), dp(8), dp(3)); visibility = View.GONE }.also { view.addView(it, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { leftMargin = dp(8); topMargin = dp(8) }) }
+        private var sign: String? = null
+
+        /** White for an episode that is out, dark for the date of the next one. */
+        fun mark(sign: String?) {
+            this.sign = sign
+            pill.visibility = if (sign == null) View.GONE else View.VISIBLE; writePill()
+            val out = sign == Episodes.NEW
+            pill.background = GradientDrawable().apply { cornerRadius = dp(11).toFloat(); setColor(if (out) Color.WHITE else Color.argb(205, 14, 15, 20)) }
+            pill.setTextColor(if (out) Color.rgb(16, 17, 22) else Color.WHITE)
+            view.contentDescription = listOfNotNull(p.title, sign).joinToString(", ")
+        }
+
+        /** A tall poster only has room for the short form. */
+        private fun writePill() { pill.text = sign.orEmpty().let { if (wide) it else if (it == Episodes.NEW) tr("New") else it.removePrefix(Episodes.soon("")) } }
+
+        fun cover(b: Bitmap) { cover.setImageBitmap(b); cover.alpha = if (wide) 0f else 1f }
+
+        init {
+            orientation = VERTICAL; edge(false)
+            addView(view, LayoutParams(-1, dp(POSTER_H)))
+            addView(name, LayoutParams(-1, -2).apply { topMargin = dp(8); leftMargin = dp(3) })
+        }
+
+        private fun edge(f: Boolean) = frame.setStroke(dp(if (f) 3 else 1), if (f) INK else tone(28, 255, 255, 255))
+
+        fun open(yes: Boolean) {
+            if (yes == wide) return
+            wide = yes
+            writePill()
+            name.animate().alpha(if (yes) 0f else 1f).setDuration(160); cover.animate().alpha(if (yes) 0f else 1f).setDuration(260)
+            ValueAnimator.ofInt(layoutParams.width, dp(if (yes) WIDE_W else POSTER_W)).apply {
+                duration = 260; interpolator = DecelerateInterpolator()
+                addUpdateListener { if (wide == yes) { layoutParams.width = it.animatedValue as Int; requestLayout() } }
+                start()
+            }
+        }
+    }
+
+    private fun fillPrograms(found: List<Program>) {
+        val hadFocus = watchBox.hasFocus()
+        val at = watching
+        if (hadFocus) cards[selected].view.requestFocus()
+        programCards.forEach { keyRules.remove(it.view) }
+        programs = found; programCards.clear(); watchLine.removeAllViews()
+        found.indices.forEach { i ->
+            val c = Poster(found[i], i)
+            c.view.staysIn(found.size, i) { programCards[it].view }
+            c.view.onKey(KeyEvent.KEYCODE_DPAD_UP) { cards[selected].view.requestFocus() }
+            c.view.onKey(KeyEvent.KEYCODE_DPAD_DOWN) { dock.getChildAt(0)?.requestFocus() }
+            programCards.add(c)
+            watchLine.addView(c, LinearLayout.LayoutParams(dp(POSTER_W), -2).apply { rightMargin = dp(18) })
+            bindProgram(i)
+            found[i].poster?.let { address -> worker.execute {
+                val b = WatchNext.poster(this, address)
+                main.post { if (b != null && programs === found) c.picture.setImageBitmap(b) }
+            } }
+            val p = found[i]
+            if (!lookups.isShutdown) lookups.execute {
+                val a = Films.art(this, p.title, p.season != null || p.episode != null)
+                val tall = a?.poster?.let { WatchNext.poster(this, it, 300) }
+                val broad = if (p.poster == null) a?.backdrop?.let { WatchNext.poster(this, it, 600) } else null
+                main.post { if (!isDestroyed && programs === found) {
+                    watchArt[p.title] = a
+                    if (tall != null) c.cover(tall)
+                    if (broad != null) c.picture.setImageBitmap(broad)
+                    if (watching == i) showProgram()
+                } }
+                a?.backdrop?.let { WatchNext.save(this, it) }
+            }
+        }
+        markEpisodes()
+        programCards.firstOrNull()?.open(true)
+        peek.visibility = if (found.isEmpty()) View.GONE else View.VISIBLE
+        if (hadFocus && found.isNotEmpty()) programCards[at.coerceIn(0, found.lastIndex)].view.requestFocus()
+    }
+
+    private fun markEpisodes() {
+        val found = programs
+        val wanted = prefs.getBoolean("episodes", true)
+        found.forEachIndexed { i, p ->
+            programCards[i].mark(if (wanted) Episodes.sign(p, null, System.currentTimeMillis()) else null)
+            if (wanted && p.type != 2 && !quiet.isShutdown) quiet.execute {
+                val now = System.currentTimeMillis()
+                val a = if (demo?.contains("watch") == true) null else Episodes.of(this, p)
+                val sign = Episodes.sign(p, a, now)
+                main.post { if (programs === found && sign != null && !isDestroyed) programCards[i].mark(sign) }
+            }
+        }
+    }
+
+    /** The apps as small tiles below the posters, in the order of the home screen. */
+    private fun fillDock() {
+        (0 until dock.childCount).forEach { keyRules.remove(dock.getChildAt(it)) }
+        dock.removeAllViews()
+        val apps = orderedApps().filter { installed(it) != null || (demo != null && logoId(it) != 0) }
+        apps.forEachIndexed { i, t ->
+            val frame = GradientDrawable().apply { cornerRadius = dp(13).toFloat() }
+            val v = FrameLayout(this).apply {
+                isFocusable = true; isClickable = true; foreground = frame; contentDescription = t.name; clipToOutline = true
+                background = GradientDrawable().apply { cornerRadius = dp(13).toFloat(); setColor(faceOf(t)) }
+                addView(ImageView(context).apply {
+                    if (logoId(t) != 0) { setImageDrawable(logoOf(t)); scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(dp(13), dp(10), dp(13), dp(10)) }
+                    else installed(t)?.component?.let { a ->
+                        scaleType = ImageView.ScaleType.CENTER_CROP
+                        setImageDrawable(try { (packageManager.getActivityBanner(a) ?: packageManager.getApplicationBanner(a.packageName))?.let { bannerOf(a.packageName, it) } ?: packageManager.getApplicationIcon(a.packageName) } catch (e: Exception) { null })
+                    }
+                }, FrameLayout.LayoutParams(-1, -1))
+                setOnClickListener { open(t) }
+                setOnFocusChangeListener { v, f ->
+                    frame.setStroke(if (f) dp(2) else 0, INK)
+                    v.animate().scaleX(if (f) 1.1f else 1f).scaleY(if (f) 1.1f else 1f).setDuration(160)
+                    if (f) dockRow.smoothScrollTo(maxOf(0, v.left - dp(330)), 0)
+                }
+                staysIn(apps.size, i) { dock.getChildAt(it) }
+                onKey(KeyEvent.KEYCODE_DPAD_UP) { programCards.getOrNull(watching)?.view?.requestFocus() }
+                onKey(KeyEvent.KEYCODE_DPAD_DOWN) { }
+            }
+            dock.addView(v, LinearLayout.LayoutParams(dp(98), dp(56)).apply { rightMargin = dp(12) })
+        }
+        dockRow.visibility = if (apps.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    private fun tileOf(p: Program) = APPS.firstOrNull { p.pkg in it.packages }
+
+    private fun appName(p: Program) = tileOf(p)?.name
+        ?: try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(p.pkg, 0)).toString() } catch (e: Exception) { "" }
+
+    /** The app's background stands in until the poster has loaded. */
+    private fun bindProgram(i: Int) {
+        val c = programCards[i]
+        val scene = tileOf(programs[i])?.let { stills[it.name] }
+        if (scene != null && c.picture.drawable == null) c.picture.setImageBitmap(scene)
+    }
+
+    private fun enterWatch(i: Int) {
+        val first = watching < 0
+        watching = i
+        if (first) { fillDock(); switchRows(true) }
+        programCards.forEachIndexed { n, c -> c.open(n == i) }
+        showProgram()
+        // The title before the chosen one stays in view.
+        watchRow.smoothScrollTo(maxOf(0, i - 1) * dp(POSTER_W + 18), 0)
+        watchRow.postDelayed({ if (watching == i) watchRow.smoothScrollTo(maxOf(0, i - 1) * dp(POSTER_W + 18), 0) }, 280)
+    }
+
+    private fun leaveWatch() {
+        if (watching < 0) return
+        watching = -1
+        switchRows(false)
+        select(selected, animate = false)
+        slideTexts()
+    }
+
+    private fun switchRows(watch: Boolean) {
+        watchBox.visibility = View.VISIBLE
+        appsBox.animate().alpha(if (watch) 0f else 1f).translationY(if (watch) -dp(70).toFloat() else 0f).setDuration(260).setInterpolator(DecelerateInterpolator()).withLayer()
+        watchBox.animate().alpha(if (watch) 1f else 0f).translationY(if (watch) 0f else dp(70).toFloat()).setDuration(260).setInterpolator(DecelerateInterpolator()).withLayer()
+        heroTexts.forEach { it.animate().alpha(if (watch) 0f else 1f).setDuration(200) }
+        peek.visibility = if (watch || programs.isEmpty()) View.GONE else View.VISIBLE
+    }
+
+    private fun showProgram() {
+        val p = programs.getOrNull(watching) ?: return
+        watchTitle.textSize = titleSize(p.title)
+        watchTitle.text = p.title; watchFacts.show(p.detail(appName(p)) + watchArt[p.title]?.kinds.orEmpty())
+        watchAbout.text = watchArt[p.title]?.about.orEmpty()
+        val ready = scenes.get(p.title)
+        if (ready != null) { main.removeCallbacks(loadScene); showPicture(ready, animate = true); return prepareScenes() }
+        // The app's colour stands in for the first one; after that the last picture stays until the next one is there.
+        if (scenes.size() == 0 || shownPicture().let { it in art.values || it in sharpArt.snapshot().values }) showGlow(p)
+        main.removeCallbacks(loadScene); main.postDelayed(loadScene, 90)
+    }
+
+    private fun showGlow(p: Program) {
+        val glow = "glow " + (tileOf(p)?.name ?: "")
+        art.getOrPut(glow) { Artwork.backdrop(Artwork.ambient(tileOf(p)?.accent ?: Color.rgb(90, 100, 130))) }
+        showArt(glow, animate = true)
+    }
+
+    /** The large picture behind the chosen title: from TMDB, else the one the app shares. */
+    private val loadScene = Runnable {
+        val p = programs.getOrNull(watching) ?: return@Runnable
+        // Still being looked up: this runs again when the answer is there.
+        if (p.title !in watchArt) return@Runnable
+        if (sceneOf(p) == null) return@Runnable showGlow(p)
+        makeScene(p)
+        prepareScenes()
+    }
+
+    private val making = HashSet<String>()
+    private fun sceneOf(p: Program) = watchArt[p.title]?.backdrop ?: p.poster
+
+    /** Shown when it is ready, if its title is then the chosen one. */
+    private fun makeScene(p: Program) {
+        val address = sceneOf(p) ?: return
+        if (filmWork.isShutdown || scenes.get(p.title) != null || !making.add(p.title)) return
+        filmWork.execute {
+            val b = WatchNext.poster(this, address, 1920, toDraw = true)?.let { raw -> Artwork.backdrop(raw, photo = true, sharp = Artwork.SHARP).also { raw.recycle() } }
+            main.post { making.remove(p.title); if (!isDestroyed) {
+                if (b != null) scenes.put(p.title, b)
+                if (programs.getOrNull(watching)?.title == p.title) { if (b != null) showPicture(b, animate = true) else showGlow(p) }
+            } }
+        }
+    }
+
+    /** The ones to the left and right of the chosen title, so that they are there before it is their turn. */
+    private fun prepareScenes() { for (step in listOf(1, -1, 2)) programs.getOrNull(watching + step)?.takeIf { it.title in watchArt }?.let(::makeScene) }
+
+    private fun resume(i: Int) {
+        val p = programs.getOrNull(i) ?: return
+        val go = WatchNext.intent(p) ?: packageManager.getLeanbackLaunchIntentForPackage(p.pkg)
+        if (go == null) say(tr("Cannot open %s", appName(p))) else launch(go, tr("Cannot open %s", appName(p)))
+    }
+
+    // ---------- HDMI ----------
+
+    private fun readInputs() = demo?.let { Inputs.rows(Inputs.demo(it)) } ?: Inputs.read(this)
+
+    private fun consoleOn(r: InputRow) = Inputs.console(r, prefs.getString("port:" + r.port, null))
+    private fun activeConsoles() = inputRows.filter { it.connected == true }.mapNotNull { r -> consoleOn(r)?.let { it to r } }.distinctBy { it.first }
+    internal fun consoleRow(t: Tile) = activeConsoles().firstOrNull { it.first === t }?.second
+
+    private fun refreshInputs(force: Boolean = false) {
+        val before = inputRows
+        inputRows = readInputs()
+        if (liveId != null && activeConsoles().none { it.second.id == liveId }) stopLive()
+        if (moving || (before == inputRows && !force)) return
+        updateConsoles()
+        fillPorts()
+        updateState()
+    }
+
+    /** Puts the consoles that are on in front of the apps. One that has just been switched on becomes the selected tile. */
+    private fun updateConsoles() {
+        val now = activeConsoles().map { it.first }
+        val old = tiles.filter { it.isConsole }
+        if (now == old) return
+        val current = tiles[selected]
+        val inRow = cards[selected].view.hasFocus() || (watchBox.hasFocus() && now.any { it !in old })
+        tiles.clear(); tiles.addAll(now + orderedApps())
+        val started = now.firstOrNull { it !in old }
+        val target = tiles.indexOf(started ?: current).coerceAtLeast(0)
+        fillRow()
+        select(target, animate = false)
+        if (inRow) cards[target].view.requestFocus()
+        showTile(target)
+    }
+
+    private fun openInput(id: String) {
+        if (!Inputs.open(this, id)) say(tr("Cannot open the input"))
+    }
+
+    /** Opened by holding OK on a port: which console is plugged in here? */
+    private fun choosePort(r: InputRow, from: () -> View? = { portBox.getChildAt(namedPort) }) {
+        val current = consoleOn(r)?.name ?: "-"
+        val options = CONSOLES.map { it.name to it.name } + ("-" to tr("Something else"))
+        showPanel(r.port, tr("What is connected here?"), options.map { (value, name) ->
+            (if (value == current) "$name   ✓" else name) to { prefs.edit().putString("port:" + r.port, value).apply(); closePanel(); refreshInputs(force = true) }
+        }, options.indexOfFirst { it.first == current }, back = from)
+    }
+
+    /** Opened by holding OK on a tile of the home screen. */
+    private fun tileMenu(t: Tile) {
+        if (t.isConsole) return say(tr("A console that is on always stays first"))
+        val app = installed(t)
+        showPanel(t.name, "", listOfNotNull(
+            tr("Move") to { closePanel(); startMove() },
+            tr("Remove from Home") to { closePanel(); if (setOnHome(t, false)) cards[selected].view.requestFocus() },
+            app?.let { tr("App info") to { closePanel(); appInfo(it.component!!.packageName) } },
+        )) { cards[selected].view }
+    }
+
+    private fun appInfo(pkg: String) = launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")), tr("Info not available"))
+
+    private var panelReturn: () -> View? = { null }
+
+    /** Side panel with a few choices; back is what gets the focus when it closes. */
+    internal fun showPanel(name: String, line: String, options: List<Pair<String, () -> Unit>>, start: Int = 0, body: View? = null, slide: Boolean = true, back: () -> View?) {
+        val column = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(24), dp(30), dp(24), dp(24))
+        }
+        column.addView(text(28f, weight = 600).apply { text = name; maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
+        column.addView(text(14f, tone(190, 255, 255, 255)).apply { text = line; if (line.isEmpty()) visibility = View.GONE }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+        if (body != null) column.addView(body, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(20) })
+        val buttons = options.mapIndexed { i, (label, action) ->
+            val bg = GradientDrawable().apply { cornerRadius = dp(16).toFloat() }
+            text(16f, weight = 500).apply {
+                text = label
+                gravity = Gravity.CENTER_VERTICAL; background = bg; isFocusable = true; isClickable = true; setPadding(dp(18), 0, dp(18), 0)
+                fun paint(f: Boolean) { bg.glass(f); setTextColor(if (f) tone(16, 17, 22) else INK) }
+                paint(false)
+                setOnFocusChangeListener { _, f -> paint(f) }
+                setOnClickListener { action() }
+                column.addView(this, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(if (i == 0) 20 else 9) })
+            }
+        }
+        panelReturn = back; quick = emptyList()
+        panel.removeAllViews()
+        // Scrolls when there is more than fits.
+        val sheet = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; isFocusable = false; isFillViewport = true
+            background = glassCard(26, solid = true); clipToOutline = true; addView(column)
+        }
+        panel.addView(sheet, FrameLayout.LayoutParams(dp(372), -1, Gravity.END).apply { setMargins(0, dp(18), dp(18), dp(18)) })
+        for (v in listOf(home as ViewGroup, allApps, filmPage, pages.box)) v.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
+        panel.visibility = View.VISIBLE
+        buttons[start.coerceIn(buttons.indices)].requestFocus()
+        // More to read than fits: starts at the top, and the arrows move the text.
+        if (body != null && buttons.size == 1 && body.getFocusables(View.FOCUS_DOWN).isEmpty()) {
+            sheet.post { sheet.scrollTo(0, 0) }
+            buttons[0].setOnKeyListener { _, k, e -> (k == KeyEvent.KEYCODE_DPAD_UP || k == KeyEvent.KEYCODE_DPAD_DOWN).also { if (it && e.action == KeyEvent.ACTION_DOWN) sheet.smoothScrollBy(0, dp(if (k == KeyEvent.KEYCODE_DPAD_UP) -180 else 180)) } }
+        }
+        if (!slide) return
+        sheet.translationX = dp(390).toFloat()
+        sheet.animate().translationX(0f).setDuration(200).setInterpolator(DecelerateInterpolator())
+    }
+
+    internal fun closePanel() {
+        if (panel.visibility != View.VISIBLE) return
+        // Below a page of its own the home screen stays out of reach.
+        for (v in if (pages.open) listOf(pages.box) else listOf(home as ViewGroup, allApps, filmPage, pages.box)) v.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
+        (panelReturn() ?: cards[selected].view).requestFocus()
+        panel.visibility = View.GONE; panel.removeAllViews(); quick = emptyList()
+        settingRows.forEach { it.second() }
+    }
+
+    // ---------- Football ----------
+
+    internal var matches: List<Match> = emptyList()
+    /** The app that goes in front on a match day. */
+    internal val matchApp get() = prefs.getString("match_app", "DAZN")!!
+
+    internal fun chooseLeague(from: () -> View?) {
+        val now = Football.team(this)
+        showPanel(tr("Team"), now?.second ?: tr("Choose a league first"), listOfNotNull(now?.let { tr("No team") to { setTeam(null) } }) + Football.CHOICE.map { (id, name) -> name to { chooseTeam(id, name, from) } },
+            start = if (now == null) 0 else 1, back = from)
+    }
+
+    private fun chooseTeam(league: String, name: String, from: () -> View?) {
+        showPanel(name, tr("One moment…"), listOf(tr("Cancel") to { closePanel() }), slide = false, back = from)
+        val waiting = panel.getChildAt(0)
+        lookups.execute {
+            val teams = Football.teams(league)
+            main.post {
+                if (isDestroyed || panel.getChildAt(0) !== waiting) return@post // closed in the meantime
+                if (teams.isEmpty()) { closePanel(); say(tr("The teams are not available right now")); return@post }
+                val now = Football.team(this)?.first
+                showPanel(name, tr("Choose your team"), teams.map { t -> (if (t.first == now) "${t.second}   ✓" else t.second) to { setTeam(t) } }, start = maxOf(0, teams.indexOfFirst { it.first == now }), slide = false, back = from)
+            }
+        }
+    }
+
+    private fun setTeam(t: Pair<String, String>?) {
+        Football.choose(this, t); score = null; matches = emptyList()
+        syncGame(); showMatch(); closePanel(); refreshMatches()
+    }
+
+    private fun chooseMatchApp(from: () -> View?) {
+        val apps = orderedApps().map { it.name }
+        showPanel(tr("App for matches"), tr("In front on a match day"), apps.map { a -> (if (a == matchApp) "$a   ✓" else a) to {
+            prefs.edit().putString("match_app", a).apply(); game = null; syncGame(); showMatch(); closePanel()
+        } }, start = maxOf(0, apps.indexOf(matchApp)), back = from)
+    }
+
+    internal fun refreshMatches() {
+        if (worker.isShutdown) return
+        matchesAsked = SystemClock.elapsedRealtime()
+        worker.execute {
+            val now = System.currentTimeMillis()
+            // Only for trying it out: a match that is on, or a real one that is over.
+            val found = when {
+                demo?.contains("live") == true -> listOf(Match(now - 63 * 60_000, true, "Bologna", "Juventus", "107", "111", "Serie A"))
+                demo?.contains("matchday") == true -> listOf(Match(now + 192 * 60_000, true, "Bologna", "Juventus", "107", "111", "Serie A"))
+                demo?.contains("final") == true -> listOf(Match(now - 130 * 60_000, true, "Fiorentina", "Bologna", "109", "107", "Serie A", "401874836"))
+                else -> emptyList()
+            } + Football.next(this)
+            val other = pages.chosenSports().mapNotNull(Sports::next)
+            val team = Football.team(this)
+            val pics = found.firstOrNull()?.let { listOf(Football.badge(it.homeId), Football.badge(it.awayId)) }
+            main.post { if (!isDestroyed && team == Football.team(this)) { matches = found; sports = other; syncGame(); showMatch(pics); refreshScore() } }
+        }
+    }
+
+    private fun buildMatchStrip() = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL; isFocusable = true; isClickable = true; visibility = View.GONE
+        setPadding(dp(14), 0, dp(16), 0)
+        val bg = GradientDrawable().apply { cornerRadius = dp(19).toFloat() }
+        background = bg
+        val teams = text(14f, weight = 600); val day = text(13f)
+        fun badge() = ImageView(context).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+        addView(badge(), LinearLayout.LayoutParams(dp(22), dp(22)))
+        addView(teams, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(8); rightMargin = dp(8) })
+        addView(badge(), LinearLayout.LayoutParams(dp(22), dp(22)))
+        addView(day, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(12) })
+        fun paint(f: Boolean) {
+            // Stays dark when chosen, as the badges are made for dark backgrounds.
+            bg.setColor(if (f) tone(44, 47, 58) else tone(150, 22, 25, 32)); bg.setStroke(dp(if (f) 2 else 1), if (f) INK else tone(48, 255, 255, 255))
+        }
+        paint(false)
+        setOnFocusChangeListener { _, f -> paint(f) }
+        setOnClickListener { pages.sport { matchStrip } }
+        onKey(KeyEvent.KEYCODE_DPAD_LEFT) { (heroButton() ?: cards[selected].view).requestFocus() }
+        onKey(KeyEvent.KEYCODE_DPAD_UP) { clockBox.requestFocus() }
+        onKey(KeyEvent.KEYCODE_DPAD_RIGHT) { }
+        onKey(KeyEvent.KEYCODE_DPAD_DOWN) { cards[selected].view.requestFocus() }
+    }
+
+    /** The score belongs to the match with this start. */
+    internal var score: Pair<Long, Score>? = null
+    private var scoreAsked = false
+    internal fun hidesScore() = prefs.getBoolean("hide_score", false)
+
+    /** Once a minute while a match is on (the clock calls this) and the home screen is open. */
+    private fun refreshScore() {
+        val m = matches.firstOrNull { System.currentTimeMillis() in it.start until it.start + Football.LASTS } ?: return
+        if (scoreAsked || worker.isShutdown || score?.let { it.first == m.start && !it.second.live } == true) return
+        scoreAsked = true
+        worker.execute {
+            val now = if (demo?.contains("live") == true) (if (demo?.contains("goal") == true && demoGoal++ == 0) Score(1, 1, "62'", true) else Score(1, 2, "63'", true)) else Football.score(m)
+            main.post { scoreAsked = false; if (now != null && !isDestroyed) {
+                Football.scored(score?.takeIf { it.first == m.start }?.second, now)?.let { home -> if (!hidesScore() && prefs.getBoolean("goal_alert", true)) goal(m, now, home) }
+                score = m.start to now; showMatch(); if (showsGame()) { writeTitle(); updateState() } } }
+        }
+    }
+
+    private var demoGoal = 0
+
+    /** Not an animation with a delay: those take no time at all on a TV with animations turned off. */
+    private val endCheer = Runnable { cheer.animate().alpha(0f).translationY(-dp(70).toFloat()).setDuration(300).withEndAction { cheer.visibility = View.GONE } }
+    /** A goal, for eight seconds on top of the page. */
+    private fun goal(m: Match, now: Score, home: Boolean) {
+        cheer.removeAllViews()
+        val badge = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_CENTER }
+        cheer.addView(badge, LinearLayout.LayoutParams(dp(34), dp(34)))
+        cheer.addView(text(17f, GREEN, 700).apply { text = tr("Goal!") }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(12) })
+        cheer.addView(text(17f, weight = 600).apply { text = now.teams(m); maxLines = 1 }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(12) })
+        cheer.addView(text(14f, tone(180, 255, 255, 255)).apply { text = now.state }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(12) })
+        if (!lookups.isShutdown) lookups.execute { val b = Football.badge(if (home) m.homeId else m.awayId); main.post { badge.setImageBitmap(b) } }
+        cheer.contentDescription = "${tr("Goal!")} ${now.teams(m)}"; cheer.animate().cancel(); cheer.visibility = View.VISIBLE; cheer.alpha = 0f; cheer.translationY = -dp(70).toFloat()
+        cheer.animate().alpha(1f).translationY(0f).setDuration(380).setInterpolator(DecelerateInterpolator()).withEndAction(null)
+        main.removeCallbacks(endCheer); main.postDelayed(endCheer, 8000)
+    }
+
+    /** What comes next in the other sports. */
+    private var sports: List<Event> = emptyList()
+    /** An event for the line above the apps: when there is no football match, or a race is on before it. Name and time. */
+    private fun headline(m: Match?): Triple<String, String, Boolean>? {
+        val now = System.currentTimeMillis(); val day = 24 * 3_600_000L
+        val race = sports.firstOrNull { it.sport == Sport.F1 }?.let { e -> e.parts.firstOrNull { !it.over && it.start + 3 * 3_600_000L > now && it.name in listOf(tr("Race"), tr("Qualifying"), "Sprint") }?.let { e to it } }
+        val soon = race != null && race.second.start - now < day && (m == null || race.second.start < m.start)
+        if (soon || (m == null && race != null)) return Triple("Formula 1", "${race!!.second.name}: ${race.second.time(now)}", race.second.live)
+        if (m != null) return null
+        val e = sports.minByOrNull { if (it.live(now)) 0 else it.start } ?: return null; val p = e.next(now)
+        return Triple(if (e.sport == Sport.ATP || e.sport == Sport.WTA) e.sport.title else e.name, if (e.sport == Sport.ATP || e.sport == Sport.WTA) e.name else p?.time(now) ?: Sports.day(e.start, now), p?.live == true)
+    }
+    private var stripShown = false
+
+    internal fun showMatch(pics: List<Bitmap?>? = null) {
+        val m = if (prefs.getBoolean("matches", true)) matches.firstOrNull { it.start + Football.LASTS > System.currentTimeMillis() } else null
+        val other = if (prefs.getBoolean("matches", true)) headline(m) else null
+        stripShown = m != null || other != null
+        for (at in listOf(0, 2)) matchStrip.getChildAt(at).visibility = if (other != null) View.GONE else View.VISIBLE
+        if (other != null) {
+            (matchStrip.getChildAt(1) as TextView).text = other.first
+            (matchStrip.getChildAt(3) as TextView).apply { text = if (other.third) "●  ${other.second}" else other.second; setTextColor(if (other.third) GREEN else tone(200, 255, 255, 255)) }
+            matchStrip.contentDescription = "${other.first}, ${other.second}"
+            if (pics != null) for ((n, at) in listOf(0 to 0, 1 to 2)) (matchStrip.getChildAt(at) as ImageView).setImageBitmap(pics[n])
+            return placeStrip()
+        }
+        if (m == null) {
+            if (matchStrip.hasFocus()) cards[selected].view.requestFocus()
+            matchStrip.visibility = View.GONE
+            return
+        }
+        if (pics != null) for ((n, at) in listOf(0 to 0, 1 to 2)) (matchStrip.getChildAt(at) as ImageView).setImageBitmap(pics[n])
+        val result = score?.takeIf { it.first == m.start && !hidesScore() }?.second
+        val teams = result?.teams(m) ?: m.teams
+        (matchStrip.getChildAt(1) as TextView).text = teams
+        val day = result?.state ?: m.day(System.currentTimeMillis())
+        val live = result?.live ?: (day == tr("In progress"))
+        (matchStrip.getChildAt(3) as TextView).apply { text = if (live) "●  $day" else day; setTextColor(if (live) tone(92, 224, 132) else tone(200, 255, 255, 255)) }
+        matchStrip.contentDescription = "$teams, $day"
+        placeStrip()
+    }
+
+    /** Hidden while the match itself is the big picture. */
+    private fun placeStrip() {
+        val show = stripShown && !showsGame()
+        if (!show && matchStrip.hasFocus()) cards[selected].view.requestFocus()
+        matchStrip.visibility = if (show) View.VISIBLE else View.GONE
+    }
+
+    // ---------- Live picture of a console ----------
+
+    /*
+     * Only on request: the TV goes dark for about a second whenever a console's picture starts or ends, because it changes to its
+     * game mode and back. So the connection is kept while someone moves around the home screen, hidden behind the other pictures.
+     */
+    private var live: android.media.tv.TvView? = null
+    private var liveId: String? = null
+    private var liveReady = false
+    /** The live picture is what is on show, rather than one of the drawn ones. */
+    private var liveSeen = false
+    private var lastKey = 0L
+    private var front = false
+    /** Ended by hand or without a picture: does not start by itself again until the home screen is opened anew. */
+    private var liveHeld = false
+    private val goLive = Runnable { if (wantsLive()) startLive() }
+    private fun wantsLive() = front && !liveHeld && liveId == null && watching < 0 && allApps.visibility != View.VISIBLE && prefs.getBoolean("live_auto", false) && tiles.getOrNull(selected)?.isConsole == true
+
+    /** Only with the setting: starts when someone stays on the console for a moment. */
+    private fun planLive() { main.removeCallbacks(goLive); if (wantsLive()) main.postDelayed(goLive, 1500) }
+
+    private fun liveShows() = liveReady && watching < 0 && tiles.getOrNull(selected)?.takeIf { it.isConsole }?.let { consoleRow(it)?.id } == liveId
+
+    private fun revealLive() {
+        if (liveSeen) return
+        liveSeen = true
+        heroFront.animate().cancel(); heroBack.visibility = View.INVISIBLE; main.post(replanDrift)
+        liveShade.animate().cancel(); liveShade.visibility = View.VISIBLE; liveShade.alpha = 0f; liveShade.animate().alpha(1f).setDuration(500).withLayer()
+        heroFront.animate().alpha(0f).setDuration(500)
+    }
+
+    private fun startLive() {
+        val id = tiles[selected].takeIf { it.isConsole }?.let { consoleRow(it)?.id } ?: return
+        stopLive()
+        liveId = id
+        fun arrived() { if (liveId == id && !liveReady) { liveReady = true; if (liveShows()) revealLive() } }
+        fun failed() { if (liveId == id) { liveHeld = true; stopLive(); say(tr("No picture from the console")) } }
+        liveBox.removeAllViews(); liveBox.visibility = View.VISIBLE
+        updateState()
+        if (demo != null) { // the emulator has no inputs: a bright picture stands in
+            liveBox.addView(View(this).apply { background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(Color.rgb(120, 200, 255), Color.rgb(250, 240, 200), Color.rgb(90, 170, 80))) }, FrameLayout.LayoutParams(-1, -1))
+            return arrived()
+        }
+        try {
+            live = android.media.tv.TvView(this).apply {
+                setCallback(object : android.media.tv.TvView.TvInputCallback() {
+                    override fun onVideoAvailable(i: String) = arrived()
+                    override fun onConnectionFailed(i: String) = failed()
+                    override fun onDisconnected(i: String) = failed()
+                    override fun onVideoUnavailable(i: String, reason: Int) { if (liveReady) failed() }
+                })
+                setStreamVolume(0f)
+                liveBox.addView(this, FrameLayout.LayoutParams(-1, -1))
+                tune(id, android.media.tv.TvContract.buildChannelUriForPassthroughInput(id))
+            }
+        } catch (e: RuntimeException) { return failed() }
+        main.postDelayed({ if (liveId == id && !liveReady) failed() }, 8000)
+    }
+
+    private fun stopLive() {
+        if (liveId == null) return
+        liveId = null; liveReady = false
+        try { live?.reset() } catch (e: RuntimeException) { }
+        live = null
+        if (liveSeen) showHero(selected, animate = false)
+        liveBox.removeAllViews(); liveBox.visibility = View.GONE
+        updateState()
+    }
+
+    // ---------- Match day ----------
+
+    /** Today's match, null on other days or when switched off. */
+    private var game: Match? = null
+    private var touched = false
+    private val gameArt get() = game?.let { "match ${it.homeId} ${it.awayId}" }.orEmpty()
+    private fun showsGame(i: Int = selected) = game != null && watching < 0 && tiles.getOrNull(i)?.name == matchApp
+    private fun result(m: Match) = score?.takeIf { it.first == m.start && !hidesScore() }?.second
+
+    private fun gameLine(m: Match): List<String> {
+        val now = System.currentTimeMillis(); val r = result(m)
+        return if (r != null) listOf(if (r.live) "●  ${r.state}" else r.state, m.teams)
+            else listOfNotNull(m.day(now), m.league, Football.countdown(m, now))
+    }
+
+    /** Called every minute, as the day begins and ends without anyone touching the TV. */
+    private fun syncGame() {
+        if (moving) return
+        val m = if (prefs.getBoolean("matches", true) && prefs.getBoolean("match_day", true)) Football.today(matches, System.currentTimeMillis()) else null
+        if (m?.start == game?.start) { if (showsGame()) { writeTitle(); updateState() }; return }
+        game = m
+        if (m != null && gameArt !in art && !lookups.isShutdown) { val name = gameArt; lookups.execute {
+            val picture = Artwork.backdrop(Artwork.match(Football.badge(m.homeId, true), Football.badge(m.awayId, true)), photo = Look.light)
+            main.post { if (!isDestroyed) { art[name] = picture; if (showsGame()) showHero(selected, animate = true) } }
+        } }
+        val hadFocus = cards.any { it.view.hasFocus() }
+        rebuildTiles()
+        if (hadFocus) {
+            val at = tiles.indexOfFirst { it.name == matchApp }
+            cards[if (m != null && !touched && at >= 0) at else selected].view.requestFocus()
+        }
+        if (watching < 0) showHero(selected, animate = false)
+    }
+
+    // ---------- Forecast ----------
+
+    private fun openForecast() {
+        val today = java.time.LocalDate.now()
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        for (d in weather?.days(today).orEmpty().take(6)) list.addView(LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            addView(text(15.5f, weight = 500).apply { text = d.name(today); maxLines = 1 }, LinearLayout.LayoutParams(0, -2, 1f))
+            addView(text(13f, tone(122, 186, 255), 500).apply { text = if (d.rain >= 20) "${d.rain}%" else ""; gravity = Gravity.END }, LinearLayout.LayoutParams(dp(44), -2))
+            addView(ImageView(context).apply { setImageDrawable(WeatherIcon.Picture(d.code)); contentDescription = Weather.describe(d.code) }, LinearLayout.LayoutParams(dp(34), dp(34)).apply { leftMargin = dp(12); rightMargin = dp(8) })
+            addView(text(16f, weight = 600).apply { text = "${Weather.degrees(d.max)}°"; gravity = Gravity.END }, LinearLayout.LayoutParams(dp(38), -2))
+            addView(text(15f, tone(160, 255, 255, 255)).apply { text = "${Weather.degrees(d.min)}°"; gravity = Gravity.END }, LinearLayout.LayoutParams(dp(38), -2))
+        }, LinearLayout.LayoutParams(-1, dp(46)))
+        val now = weather
+        showPanel(tr("Weather"), if (now == null) tr("The weather is not available right now.") else "${Weather.spot(this).name}   ·   ${now.text}", listOf(tr("Close") to { closePanel() }), body = list) { clockBox }
+    }
+
+    // ---------- Quick settings ----------
+
+    /** Bring the tiles of the open quick settings up to date. */
+    private var quick: List<() -> Unit> = emptyList()
+
+    /** What is changed most often, beside the page one is on. Stays open behind the TV's own pages, so Back leads here. */
+    private fun openQuick() {
+        val refresh = ArrayList<() -> Unit>()
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val tiles = ArrayList<View>()
+        /** on: shown lit, for things that are switched on. */
+        fun tile(icon: Int, name: String, state: () -> String, on: () -> Boolean = { false }, click: () -> Unit) {
+            val bg = GradientDrawable().apply { cornerRadius = dp(16).toFloat() }
+            val image = ImageView(this).apply { setImageResource(icon) }
+            val title = text(14f, weight = 600).apply { text = name; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+            val small = text(11.5f).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+            val v = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL; isFocusable = true; isClickable = true; background = bg; setPadding(dp(13), 0, dp(8), 0)
+                addView(image, LinearLayout.LayoutParams(dp(22), dp(22)))
+                addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(title); addView(small, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3) }) }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(11) })
+                setOnClickListener { click() }
+            }
+            fun paint() {
+                val f = v.hasFocus(); val ink = if (f) tone(16, 17, 22) else INK
+                bg.glass(f, lit = on())
+                image.setColorFilter(ink); title.setTextColor(ink); small.setTextColor(if (f) tone(84, 87, 96) else tone(165, 255, 255, 255))
+                small.text = state(); v.contentDescription = "$name, ${small.text}"
+            }
+            paint(); refresh.add(::paint)
+            v.setOnFocusChangeListener { _, _ -> paint() }
+            if (tiles.size % 2 == 0) grid.addView(LinearLayout(this), LinearLayout.LayoutParams(-1, dp(64)).apply { if (tiles.isNotEmpty()) topMargin = dp(9) })
+            (grid.getChildAt(grid.childCount - 1) as LinearLayout).addView(v, LinearLayout.LayoutParams(0, -1, 1f).apply { if (tiles.size % 2 == 1) leftMargin = dp(9) })
+            tiles.add(v)
+        }
+        fun page(action: String) = launch(Intent(action), tr("Screen not available"))
+        val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager
+        tile(R.drawable.ic_wifi, "Wi-Fi", { networkState() }) { page(Settings.ACTION_WIFI_SETTINGS) }
+        tile(R.drawable.ic_bluetooth, "Bluetooth", { tr("Pair a device") }) { page("com.google.android.intent.action.CONNECT_INPUT") }
+        tile(R.drawable.ic_tv, tr("Picture"), { tr("Mode, brightness") }) { page(Settings.ACTION_DISPLAY_SETTINGS) }
+        tile(R.drawable.ic_sound, "Audio", {
+            val stream = android.media.AudioManager.STREAM_MUSIC
+            if (audio.isVolumeFixed) tr("Output, effects") else if (audio.isStreamMute(stream)) tr("Muted") else tr("Volume %s", audio.getStreamVolume(stream))
+        }) { openVolume() }
+        tile(R.drawable.ic_timer, "Timer", {
+            SleepTimer.at(this).let { if (it > 0) tr("At %s", Clock.time(it)) else tr("Off") }
+        }, { SleepTimer.at(this) > 0 }) { openTimer { railEnd } }
+        tile(R.drawable.ic_moon, tr("Evening light"), { if (prefs.getBoolean("evening", true)) tr("On|f") else tr("Off|f") }, { prefs.getBoolean("evening", true) }) {
+            prefs.edit().putBoolean("evening", !prefs.getBoolean("evening", true)).apply(); updateClock(); quick.forEach { it() }
+        }
+        vpnApp()?.let { (pkg, name) -> appIntent(pkg)?.let { go ->
+            tile(R.drawable.ic_shield, name, { if (vpnOn) tr("On|f") else tr("Off|vpn") }, { vpnOn }) { launch(go, tr("Cannot open %s", name)) }
+        } }
+        tile(R.drawable.ic_landscape, tr("Screensaver"), { tr("Show now") }) { startActivity(Intent(this, PreviewActivity::class.java)) }
+        showPanel(tr("Quick settings"), "", listOf(tr("All settings") to { closePanel(); openSettings() }), body = grid) { railEnd }
+        quick = refresh
+        tiles.first().requestFocus()
+    }
+
+    /** The volume as a bar. The TV's own pages for the sound come after it, as they hold much more than the volume. */
+    private fun openVolume() {
+        val audio = getSystemService(AUDIO_SERVICE) as android.media.AudioManager; val stream = android.media.AudioManager.STREAM_MUSIC
+        val settings = tr("Sound settings") to { closePanel(); launch(Intent(Settings.ACTION_SOUND_SETTINGS), tr("Screen not available")) }
+        if (audio.isVolumeFixed) return showPanel("Audio", tr("The volume is set on the device that plays the sound."), listOf(settings), slide = false) { railEnd }
+        val most = audio.getStreamMaxVolume(stream)
+        val number = text(40f, weight = 300); val word = text(14f, tone(170, 255, 255, 255))
+        val full = GradientDrawable().apply { cornerRadius = dp(5).toFloat() }; val rest = GradientDrawable().apply { cornerRadius = dp(5).toFloat() }
+        val filled = View(this).apply { background = full }
+        val track = FrameLayout(this).apply { background = rest; addView(filled, FrameLayout.LayoutParams(0, -1)) }
+        val bg = GradientDrawable().apply { cornerRadius = dp(15).toFloat() }
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; background = bg; isFocusable = true; isClickable = true; setPadding(dp(18), dp(16), dp(18), dp(20))
+            addView(LinearLayout(context).apply { gravity = Gravity.BOTTOM; addView(number); addView(word, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(12); bottomMargin = dp(7) }) })
+            addView(track, LinearLayout.LayoutParams(-1, dp(10)).apply { topMargin = dp(12) })
+        }
+        fun paint() {
+            val now = audio.getStreamVolume(stream); val muted = audio.isStreamMute(stream)
+            number.text = "$now"; word.text = if (muted) tr("Muted") else ""
+            bar.contentDescription = if (muted) tr("Muted") else tr("Volume %s", now)
+            bg.glass(false); if (bar.hasFocus()) bg.setStroke(dp(2), INK)
+            full.setColor(if (muted) tone(120, 255, 255, 255) else INK); rest.setColor(tone(45, 255, 255, 255))
+            track.post { filled.layoutParams = filled.layoutParams.apply { width = track.width * now / maxOf(1, most) } }
+        }
+        fun set(step: Int) {
+            if (audio.isStreamMute(stream)) audio.adjustStreamVolume(stream, android.media.AudioManager.ADJUST_UNMUTE, 0)
+            audio.setStreamVolume(stream, (audio.getStreamVolume(stream) + step).coerceIn(0, most), 0); paint()
+        }
+        fun mute() { audio.adjustStreamVolume(stream, android.media.AudioManager.ADJUST_TOGGLE_MUTE, 0); paint() }
+        // OK on the bar mutes, as on the remote.
+        bar.setOnClickListener { mute() }; bar.setOnFocusChangeListener { _, _ -> paint() }
+        bar.onKey(KeyEvent.KEYCODE_DPAD_LEFT) { set(-1) }; bar.onKey(KeyEvent.KEYCODE_DPAD_RIGHT) { set(1) }; bar.onKey(KeyEvent.KEYCODE_DPAD_UP) { }
+        showPanel("Audio", tr("Change with ◀ ▶, OK for mute"), listOf(settings), body = bar, slide = false) { railEnd }
+        quick = arrayListOf(::paint)
+        bar.requestFocus(); paint()
+    }
+
+    private fun networkState(): String {
+        val net = getSystemService(android.net.ConnectivityManager::class.java)
+        val c = net.activeNetwork?.let(net::getNetworkCapabilities) ?: return tr("Not connected")
+        return when {
+            !c.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) -> tr("No internet")
+            c.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> tr("By cable")
+            else -> tr("Connected")
+        }
+    }
+
+    // ---------- Settings ----------
+
+    /** The lines of the settings page and how each brings its value up to date. */
+    private var settingRows: List<Pair<View, () -> Unit>> = emptyList()
+
+    /** The group whose lines are on the right. */
+    private var settingGroup: View? = null
+    private var settingGroups: List<View> = emptyList()
+
+    private fun forgetSettings() {
+        (settingRows.map { it.first } + settingGroups).forEach { keyRules.remove(it) }
+        settingRows = emptyList(); settingGroups = emptyList(); settingGroup = null
+    }
+
+    /** Groups on the left; the lines of the chosen one on the right. */
+    private fun openSettings(at: Int = 0) {
+        forgetSettings()
+        val rows = ArrayList<Pair<View, () -> Unit>>(); val groups = ArrayList<View>(); val sheets = ArrayList<ScrollView>()
+        val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val sheetBox = FrameLayout(this)
+        lateinit var column: LinearLayout; lateinit var scroll: ScrollView; lateinit var inGroup: ArrayList<View>
+
+        fun line(icon: Int, name: String, about: String, value: () -> String = { "" }, on: (() -> Boolean)? = null, click: (View) -> Unit) {
+            val group = groups.last(); val mine = inGroup; val sheet = scroll
+            val bg = GradientDrawable().apply { cornerRadius = dp(16).toFloat() }
+            val image = ImageView(this).apply { setImageResource(icon) }
+            val title = text(16.5f, weight = 500).apply { text = name }
+            val small = text(12.5f).apply { text = about; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+            val state = text(14.5f, weight = 500).apply { maxLines = 1 }
+            // A switch for what is on or off, words for the rest.
+            val track = GradientDrawable().apply { cornerRadius = dp(12).toFloat() }
+            val knob = View(this).apply { background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(Color.WHITE) } }
+            val switch = FrameLayout(this).apply { background = track; addView(knob, FrameLayout.LayoutParams(dp(18), dp(18), Gravity.CENTER_VERTICAL).apply { leftMargin = dp(3) }) }
+            var chosen = false
+            fun paint(f: Boolean) {
+                chosen = f
+                val ink = if (f) tone(16, 17, 22) else INK
+                bg.glass(f)
+                image.setColorFilter(ink); title.setTextColor(ink)
+                small.setTextColor(if (f) tone(84, 87, 96) else tone(160, 255, 255, 255)); state.setTextColor(if (f) tone(50, 53, 62) else tone(215, 255, 255, 255))
+                track.setColor(if (on?.invoke() == true) Color.rgb(48, 190, 88) else if (f) tone(176, 179, 188) else tone(70, 255, 255, 255))
+            }
+            val view = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL; isFocusable = true; isClickable = true; background = bg; setPadding(dp(18), 0, dp(20), 0)
+                addView(image, LinearLayout.LayoutParams(dp(23), dp(23)))
+                addView(LinearLayout(context).apply { orientation = LinearLayout.VERTICAL; addView(title); addView(small, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(3) }) }, LinearLayout.LayoutParams(0, -2, 1f).apply { leftMargin = dp(18); rightMargin = dp(14) })
+                if (on != null) addView(switch, LinearLayout.LayoutParams(dp(42), dp(24))) else addView(state)
+                setOnClickListener { click(it) }
+            }
+            val at = mine.size
+            view.setOnFocusChangeListener { _, f -> paint(f); if (f) sheet.smoothScrollTo(0, if (at == 0) 0 else maxOf(0, view.top - dp(190))) }
+            view.onKey(KeyEvent.KEYCODE_DPAD_UP) { mine.getOrNull(at - 1)?.requestFocus() }
+            view.onKey(KeyEvent.KEYCODE_DPAD_DOWN) { mine.getOrNull(at + 1)?.requestFocus() }
+            view.onKey(KeyEvent.KEYCODE_DPAD_LEFT) { group.requestFocus() }
+            view.onKey(KeyEvent.KEYCODE_DPAD_RIGHT) { }
+            val refresh = {
+                state.text = value(); paint(chosen)
+                knob.animate().translationX(if (on?.invoke() == true) dp(18).toFloat() else 0f).setDuration(140)
+                view.contentDescription = listOf(name, if (on == null) value() else if (on()) tr("On") else tr("Off")).filter { it.isNotEmpty() }.joinToString(", ")
+            }
+            refresh()
+            rows.add(view to refresh); mine.add(view)
+            column.addView(view, LinearLayout.LayoutParams(-1, dp(62)).apply { bottomMargin = dp(8) })
+        }
+
+        fun group(icon: Int, name: String, lines: () -> Unit) {
+            column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(50)) }
+            scroll = ScrollView(this).apply {
+                isVerticalScrollBarEnabled = false; isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(dp(30)); overScrollMode = View.OVER_SCROLL_NEVER; isFocusable = false
+                clipToPadding = false; visibility = View.GONE; addView(column) // only the open group is laid out
+            }
+            inGroup = ArrayList()
+            val mine = inGroup; val sheet = scroll; val at = groups.size
+            val bg = GradientDrawable().apply { cornerRadius = dp(14).toFloat() }
+            val image = ImageView(this).apply { setImageResource(icon) }
+            val title = text(16f, weight = 500).apply { text = name }
+            val view = LinearLayout(this).apply {
+                gravity = Gravity.CENTER_VERTICAL; isFocusable = true; isClickable = true; background = bg; setPadding(dp(16), 0, dp(14), 0); contentDescription = name
+                addView(image, LinearLayout.LayoutParams(dp(21), dp(21))); addView(title, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(14) })
+            }
+            fun paint() {
+                val f = view.hasFocus(); val open = settingGroup === view
+                bg.setColor(if (f) INK else if (open) tone(34, 255, 255, 255) else Color.TRANSPARENT)
+                val ink = if (f) tone(16, 17, 22) else tone(if (open) 255 else 175, 255, 255, 255)
+                image.setColorFilter(ink); title.setTextColor(ink)
+            }
+            view.tag = ::paint
+            view.setOnFocusChangeListener { _, f ->
+                if (f && settingGroup !== view) {
+                    settingGroup = view
+                    sheets.forEach { if (it !== sheet) it.visibility = View.GONE }
+                    sheet.visibility = View.VISIBLE; sheet.scrollTo(0, 0); sheet.alpha = 0f; sheet.animate().alpha(1f).setDuration(160)
+                }
+                @Suppress("UNCHECKED_CAST") groups.forEach { (it.tag as () -> Unit)() }
+            }
+            view.setOnClickListener { mine.firstOrNull()?.requestFocus() }
+            view.onKey(KeyEvent.KEYCODE_DPAD_RIGHT) { mine.firstOrNull()?.requestFocus() }
+            view.onKey(KeyEvent.KEYCODE_DPAD_LEFT) { }
+            view.onKey(KeyEvent.KEYCODE_DPAD_UP) { groups.getOrNull(at - 1)?.requestFocus() }
+            view.onKey(KeyEvent.KEYCODE_DPAD_DOWN) { groups.getOrNull(at + 1)?.requestFocus() }
+            paint()
+            groups.add(view); sheets.add(scroll)
+            names.addView(view, LinearLayout.LayoutParams(-1, dp(45)).apply { bottomMargin = dp(5) })
+            sheetBox.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+            lines()
+        }
+        fun toggle(key: String, usual: Boolean = true, then: () -> Unit) { prefs.edit().putBoolean(key, !prefs.getBoolean(key, usual)).apply(); then(); settingRows.forEach { it.second() } }
+        fun switch(icon: Int, name: String, about: String, key: String, usual: Boolean = true, then: () -> Unit) = line(icon, name, about, on = { prefs.getBoolean(key, usual) }) { toggle(key, usual, then) }
+
+        group(R.drawable.ic_tv, "TV") {
+            line(R.drawable.ic_settings, tr("TV settings"), tr("Picture, sound, Wi-Fi, account"), { tr("Open") }) { launch(Intent(Settings.ACTION_SETTINGS), tr("Settings not available")) }
+            line(R.drawable.ic_timer, tr("Sleep timer"), tr("Puts the TV in standby by itself"), {
+                SleepTimer.at(this).let { if (it > 0) tr("At %s", Clock.time(it)) else tr("Off") }
+            }) { v -> openTimer { v } }
+            line(R.drawable.ic_shield, "VPN", tr("The app you use for it"), { if (prefs.getString("vpn_app", "") == VpnApps.NONE) tr("None") else vpnApp()?.second ?: tr("Choose") }) { v -> chooseVpn { v } }
+            line(R.drawable.ic_home, tr("Always open La mia Home"), tr("With the Home button and when the TV starts"), on = { AutoHome.on(this) }) { v -> autoHome { v } }
+            line(R.drawable.ic_tv, tr("Go to Google TV"), tr("The original home screen"), { tr("Open") }) {
+                AutoHome.guest = true
+                launch(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(AutoHome.GOOGLE_TV), tr("Google TV not available"))
+            }
+        }
+        group(R.drawable.ic_timer, tr("Time and weather")) {
+            line(R.drawable.ic_timer, tr("Time format"), tr("On the home screen, the screensaver and for matches"), { if (Clock.twelve) "8:45 PM" else "20:45" }) { v ->
+                val now = Clock.chosen(this); val all = listOf<Pair<Boolean?, String>>(null to tr("Same as the TV"), false to tr("24 hours") + "  ·  20:45", true to "AM / PM  ·  8:45 PM")
+                showPanel(tr("Time format"), "", all.map { (value, name) -> name + (if (value == now) "   ✓" else "") to { Clock.choose(this, value); updateClock(); showMatch(); closePanel() } }, start = all.indexOfFirst { it.first == now }) { v }
+            }
+            line(R.drawable.ic_landscape, tr("Place"), tr("For the weather and the light in the screensaver"), { Weather.spot(this).name }) { v -> choosePlace { v } }
+            line(R.drawable.ic_landscape, tr("Temperature"), tr("Celsius or Fahrenheit"), { if (Weather.fahrenheit) "°F" else "°C" }) { prefs.edit().putBoolean("fahrenheit", !Weather.fahrenheit).apply(); Weather.loadUnit(this); updateClock(); settingRows.forEach { it.second() } }
+        }
+        group(R.drawable.ic_apps, tr("Appearance")) {
+            line(R.drawable.ic_settings, tr("Language"), tr("Texts, dates and film descriptions"), { Lang.NAMES[Lang.code].orEmpty() }) { v ->
+                val now = Lang.chosen(this)
+                val all = listOf("" to tr("Same as the TV")) + Lang.NAMES.toList()
+                showPanel(tr("Language"), "", all.map { (code, name) -> (if (code == now) "$name   ✓" else name) to { closePanel(); if (code != now) { Lang.choose(this, code); reopenSettings = 1; recreate() } } }, start = all.indexOfFirst { it.first == now }) { v }
+            }
+            line(R.drawable.ic_apps, tr("Choose apps"), tr("Hold OK on an app to add or remove it"), { tr("Open") }) { forgetSettings(); openAllApps() }
+            line(R.drawable.ic_moon, tr("Light look"), tr("A bright page instead of the dark one"), on = { Look.light }) { prefs.edit().putBoolean("light", !Look.light).apply(); reopenSettings = 1; recreate() }
+            line(R.drawable.ic_apps, tr("3D pictures"), tr("Off: flat drawings behind the apps"), on = { Artwork.solid }) { prefs.edit().putBoolean("solid", !Artwork.solid).apply(); reopenSettings = 1; recreate() }
+            switch(R.drawable.ic_landscape, tr("Animated background"), tr("The picture behind the apps moves gently"), "animated", false) { planDrift() }
+            if (!Look.light) switch(R.drawable.ic_landscape, tr("Dark tiles"), tr("For logos on white, like Netflix and YouTube"), "dark_tiles") { synchronized(darkPictures) { darkPictures.clear() }; tiles.indices.forEach(::bind) }
+            switch(R.drawable.ic_moon, tr("Evening light"), tr("Warmer, darker colours from %s to %s", Clock.hour(20), Clock.hour(7)), "evening") { updateClock() }
+        }
+        group(R.drawable.ic_landscape, tr("Screensaver")) {
+            /** One choice out of a few, with a tick at the present one. */
+            fun <T> choose(icon: Int, name: String, about: String, all: List<T>, now: () -> T, label: (T) -> String, set: (T) -> Unit) = line(icon, name, about, { label(now()) }) { v ->
+                showPanel(name, about, all.map { x -> label(x) + (if (x == now()) "   ✓" else "") to { closePanel(); set(x) } }, start = maxOf(0, all.indexOf(now()))) { v }
+            }
+            line(R.drawable.ic_tv, tr("Show now"), tr("Any button ends it"), { if (screensaverOn()) tr("On") else tr("Preview") }) { startActivity(Intent(this, PreviewActivity::class.java)) }
+            line(R.drawable.ic_landscape, tr("What it shows"), tr("Landscapes with the real weather, or photos"), { Saver.kindName(Saver.kind(this)) }) { v -> chooseSaver { v } }
+            choose(R.drawable.ic_apps, tr("Theme"), tr("For the online photos"), OnlinePhotos.THEMES.keys.toList(), { Saver.theme(this) }, OnlinePhotos::themeName) { Saver.set(this, "saver_theme", it); Saver.set(this, "saver", Saver.ONLINE) }
+            line(R.drawable.ic_apps, tr("Folder"), tr("For my photos: on this TV or on a USB stick"), { Saver.folder(this).ifEmpty { tr("All") } }) { v -> chooseFolder { v } }
+            choose(R.drawable.ic_timer, tr("New picture after"), tr("How long each picture stays"), Saver.MINUTES, { Saver.minutes(this) }, { if (it == 1) tr("1 minute") else tr("%s minutes", it) }) { prefs.edit().putInt("saver_minutes", it).apply() }
+            choose(R.drawable.ic_timer, tr("Clock"), tr("Size and place of the clock"), ClockStyle.values().toList(), { Saver.style(this) }, Saver::styleName) { Saver.set(this, "saver_clock", it.name) }
+            switch(R.drawable.ic_landscape, tr("Weather for the next days"), tr("Below the clock"), "saver_forecast") { }
+        }
+        group(R.drawable.ic_gamepad, tr("Consoles and HDMI")) {
+            allPorts().forEach { r ->
+                line(if (consoleOn(r) != null) R.drawable.ic_gamepad else R.drawable.ic_hdmi, r.port, tr("What is connected here"), {
+                    consoleOn(r)?.name ?: r.title.takeIf { it != r.port } ?: if (r.connected == true) tr("On") else tr("Empty")
+                }) { v -> choosePort(r) { v } }
+            }
+            CONSOLES.forEach { t -> line(R.drawable.ic_gamepad, t.name, tr("News and new games"), { tr("Open") }) { v -> pages.console(t) { v } } }
+            switch(R.drawable.ic_input, tr("Show all inputs"), tr("In the menu, also the empty ones"), "all_ports", false) { fillPorts() }
+            switch(R.drawable.ic_gamepad, tr("Live console by itself"), tr("Without pressing the button; the TV goes black for a moment"), "live_auto", false) { liveHeld = false; if (!prefs.getBoolean("live_auto", false)) stopLive() }
+        }
+        group(R.drawable.ic_search, tr("Films and series")) {
+            switch(R.drawable.ic_tv, tr("New episodes"), tr("A mark on the series you are watching"), "episodes") { markEpisodes() }
+            line(R.drawable.ic_search, tr("Country"), if (Where.ready) tr("To know where films and series are") else tr("Still needs the free TMDB key"), { Where.countryName(country()) }) { v ->
+                val all = Where.COUNTRIES.sortedBy(Where::countryName)
+                showPanel(tr("Country"), tr("To know where films and series are"), all.map { c -> "${Where.flag(c)}  ${Where.countryName(c)}" + (if (c == country()) "   ✓" else "") to { prefs.edit().putString("country", c).apply(); closePanel() } },
+                    start = maxOf(0, all.indexOf(country()))) { v }
+            }
+        }
+        group(R.drawable.ic_ball, "Sport") {
+            line(R.drawable.ic_ball, tr("Team"), tr("Matches, badges and scores of one team"), { Football.team(this)?.second ?: tr("Choose") }) { v -> chooseLeague { v } }
+            switch(R.drawable.ic_ball, tr("Next match"), tr("Shown above the apps"), "matches") { syncGame(); showMatch() }
+            switch(R.drawable.ic_ball, tr("Match day"), tr("Home in black and white, a countdown and your app in front"), "match_day") { syncGame(); showMatch() }
+            line(R.drawable.ic_apps, tr("App for matches"), tr("In front on a match day"), { matchApp }) { v -> chooseMatchApp { v } }
+            line(R.drawable.ic_ball, tr("Live score"), tr("Turn it off if you watch the match later"), on = { !hidesScore() }) { toggle("hide_score", false) { showMatch(); select(selected, animate = false) } }
+            switch(R.drawable.ic_ball, tr("Goal alert"), tr("A short message while the home screen is open"), "goal_alert") { }
+            line(R.drawable.ic_ball, tr("Other sports"), "Formula 1, " + tr("tennis") + ", NBA, NFL, NHL", { pages.chosenSports().size.let { if (it == 0) tr("Choose") else "$it" } }) { v -> pages.chooseSports("") { v } }
+            line(R.drawable.ic_ball, tr("Sport page"), tr("The next match, the table and your other sports"), { tr("Open") }) { v -> pages.sport { v } }
+        }
+        group(R.drawable.ic_settings, tr("About")) {
+            line(R.drawable.ic_settings, tr("Data sources"), tr("Who provides films, matches and weather"), { tr("Open") }) { v ->
+                showPanel(tr("Data sources"), "", listOf(tr("Close") to { closePanel() }), body = text(14f, tone(210, 255, 255, 255)).apply { setLineSpacing(dp(4).toFloat(), 1f)
+                    text = tr("Films and series: Cinemeta, Wikidata, TMDB. Where to watch: JustWatch.\nThis product uses the TMDB API but is not endorsed or certified by TMDB.\n\nSport: ESPN\nConsoles: PlayStation.Blog, Wikidata, Nintendo of Europe\nWeather: Open-Meteo.com") }) { v }
+            }
+            line(R.drawable.ic_home, "La mia Home", tr("Version installed on this TV"), { BuildConfig.VERSION_NAME }) { }
+        }
+        settingRows = rows; settingGroups = groups
+
+        val page = FrameLayout(this)
+        page.addView(text(40f, weight = 600).apply { text = tr("Settings") }, FrameLayout.LayoutParams(-2, -2).apply { leftMargin = dp(104); topMargin = dp(34) })
+        page.addView(names, FrameLayout.LayoutParams(dp(224), -2).apply { leftMargin = dp(92); topMargin = dp(116) })
+        page.addView(sheetBox, FrameLayout.LayoutParams(-1, -1).apply { leftMargin = dp(348); rightMargin = dp(48); topMargin = dp(116) })
+        allApps.removeAllViews()
+        allApps.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY; setImageBitmap(Artwork.ambient(Color.rgb(86, 98, 150))); colorFilter = Look.filter }, FrameLayout.LayoutParams(-1, -1))
+        allApps.addView(page, FrameLayout.LayoutParams(-1, -1))
+        allApps.visibility = View.VISIBLE; home.visibility = View.INVISIBLE
+        page.alpha = 0f; page.animate().alpha(1f).setDuration(220)
+        (groups.getOrNull(at) ?: groups.first()).requestFocus()
+    }
+
+    private fun chooseSaver(from: () -> View?) {
+        val all = listOf(Saver.PAINTED, Saver.SOLID, Saver.ONLINE, Saver.OWN); val now = Saver.kind(this)
+        showPanel(tr("What it shows"), tr("Online photos come from Wikimedia Commons, the picture library of Wikipedia."), all.map { k -> Saver.kindName(k) + (if (k == now) "   ✓" else "") to {
+            if (k == Saver.OWN) chooseFolder(from) else { Saver.set(this, "saver", k); closePanel() }
+        } }, start = all.indexOf(now), back = from)
+    }
+
+    /** What to do once the permission for the photos was given. */
+    private var afterPhotos: (() -> Unit)? = null
+
+    private fun chooseFolder(from: () -> View?) {
+        if (!OwnPhotos.allowed(this)) return showPanel(tr("My photos"), tr("The TV asks for permission to see the photos on it and on a USB stick. They are only shown here and never sent anywhere."), listOf(
+            tr("Continue") to { closePanel(); afterPhotos = { chooseFolder(from) }; requestPermissions(arrayOf(OwnPhotos.PERMISSION), 3) },
+            tr("Cancel") to { closePanel() },
+        ), slide = false, back = from)
+        showPanel(tr("My photos"), tr("One moment…"), listOf(tr("Cancel") to { closePanel() }), slide = false, back = from)
+        val waiting = panel.getChildAt(0)
+        lookups.execute {
+            val photos = OwnPhotos.all(this)
+            main.post {
+                if (isDestroyed || panel.getChildAt(0) !== waiting) return@post // closed in the meantime
+                if (photos.isEmpty()) return@post showPanel(tr("My photos"), tr("There are no photos on this TV yet. Copy some to a USB stick, plug it into the TV and come back here."), listOf(tr("Close") to { closePanel() }), slide = false, back = from)
+                val folders = listOf("" to photos.size) + photos.filter { it.second.isNotEmpty() }.groupBy { it.second }.map { it.key to it.value.size }.sortedByDescending { it.second }.take(30)
+                val now = Saver.folder(this)
+                showPanel(tr("My photos"), tr("Choose a folder"), folders.map { (name, n) -> name.ifEmpty { tr("All") } + "   ·   $n" + (if (name == now) "   ✓" else "") to {
+                    Saver.set(this, "saver_folder", name); Saver.set(this, "saver", Saver.OWN); closePanel()
+                } }, start = maxOf(0, folders.indexOfFirst { it.first == now }), slide = false, back = from)
+            }
+        }
+    }
+
+    private fun screensaverOn() = Settings.Secure.getString(contentResolver, "screensaver_components").orEmpty().startsWith("$packageName/")
+
+    private fun autoHome(from: () -> View?) {
+        if (AutoHome.on(this)) return showPanel(tr("Always open La mia Home"), tr("It is on now."), listOf(
+            tr("Leave it on") to { closePanel() },
+            tr("Turn off") to { AutoHome.off(); closePanel(); main.postDelayed({ settingRows.forEach { it.second() } }, 600) },
+        ), back = from)
+        showPanel(tr("Always open La mia Home"), tr("On the next screen scroll to the bottom, open \u201CLa mia Home\u201D and turn it on. Google TV stays on the TV and you can go back from here."), listOf(
+            tr("Continue") to { closePanel(); launch(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS), tr("Screen not available")) },
+            tr("Cancel") to { closePanel() },
+        ), back = from)
+    }
+
+    // ---------- Sleep timer ----------
+
+    private fun openTimer(from: () -> View?) {
+        if (!SleepTimer.allowed(this)) return showPanel(tr("Sleep timer"), tr("Turning off the TV needs your permission. It is only for this, and you can withdraw it here at any time."), listOf(
+            tr("Continue") to { closePanel()
+                // Not as a task of its own: Android refuses this screen then.
+                try { startActivity(SleepTimer.ask(this)) } catch (e: Exception) { say(tr("Permission not available on this TV")) }
+            },
+            tr("Cancel") to { closePanel() },
+        ), back = from)
+        val at = SleepTimer.at(this)
+        val minutes = (if (demo != null) listOf(2) else emptyList()) + listOf(30, 60, 90, 120)
+        val choices = minutes.map { m -> tr("%s minutes", m) to { SleepTimer.start(this, m); updateClock(); closePanel(); say(tr("The TV turns off in %s minutes", m)) } }
+        showPanel(tr("Sleep timer"), if (at > 0) tr("The TV turns off at %s", Clock.time(at)) else tr("When should the TV turn off?"), listOfNotNull(
+            if (at > 0) tr("Cancel the timer") to { SleepTimer.cancel(this); updateClock(); closePanel() } else null) + choices +
+            (tr("Withdraw the permission") to { SleepTimer.disallow(this); updateClock(); closePanel() }), back = from)
+    }
+
+    // ---------- VPN ----------
+
+    private var vpnOn = false
+    private fun appIntent(pkg: String) = packageManager.getLeanbackLaunchIntentForPackage(pkg) ?: packageManager.getLaunchIntentForPackage(pkg)
+    /** Package and name of the VPN app in use. */
+    private fun vpnApp() = VpnApps.pick(prefs.getString("vpn_app", "")!!) { appIntent(it) != null }
+
+    /** Where to watch; without a VPN the other countries are of no use. */
+    private fun offerOf(id: String, land: String) = Where.offer(id, land)?.let { if (prefs.getString("vpn_app", "") == VpnApps.NONE) it.copy(abroad = emptyMap()) else it }
+
+    private fun chooseVpn(from: () -> View?) {
+        val now = prefs.getString("vpn_app", "")!!
+        val all = listOf("" to tr("The one that is installed")) + VpnApps.ALL.toList() + (VpnApps.NONE to tr("I do not use a VPN"))
+        showPanel("VPN", tr("For the button in the quick settings, and for films that are only in other countries."), all.map { (pkg, name) -> name + (if (pkg == now) "   ✓" else "") to {
+            prefs.edit().putString("vpn_app", pkg).apply(); closePanel()
+            if (pkg in VpnApps.ALL && appIntent(pkg) == null) launch(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=$pkg")), tr("Play Store not available"))
+        } }, start = maxOf(0, all.indexOfFirst { it.first == now }), back = from)
+    }
+
+    // ---------- Place of the weather ----------
+
+    /** Asks for the name of a city with the TV's own keyboard, then which of the places with that name it is. */
+    private fun choosePlace(words: String = "", from: () -> View?) {
+        val typing = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+        val bg = GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(tone(34, 255, 255, 255)) }
+        val field = EditText(this).apply {
+            textSize = 17f; typeface = outfit; setTextColor(INK); setHintTextColor(tone(120, 255, 255, 255)); hint = tr("Name of the city"); setText(words); setSelection(length()); isSingleLine = true
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS; imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+            background = bg; setPadding(dp(18), 0, dp(18), 0)
+            setOnFocusChangeListener { _, f -> bg.setStroke(dp(2), if (f) INK else Color.TRANSPARENT) }
+        }
+        fun look() {
+            val name = field.text.toString().trim(); if (name.length < 2) { field.requestFocus(); return }
+            typing.hideSoftInputFromWindow(field.windowToken, 0)
+            showPanel(tr("Place"), tr("One moment…"), listOf(tr("Cancel") to { closePanel() }), slide = false, back = from)
+            val waiting = panel.getChildAt(0)
+            lookups.execute { val found = Weather.find(name); main.post {
+                if (isDestroyed || panel.getChildAt(0) !== waiting) return@post // closed in the meantime
+                val again = tr("Search again") to { choosePlace(name, from) }
+                showPanel(tr("Place"), if (found == null) tr("No connection to the internet") else if (found.isEmpty()) tr("No place with this name") else tr("Which one is it?"), found.orEmpty().map { s ->
+                    listOf(s.name, s.region).filter(String::isNotEmpty).joinToString("  ·  ") to { Weather.choose(this, s); weather = null; weatherAsked = 0; updateClock(); refreshOld(); closePanel() }
+                } + again, slide = false, back = from)
+            } }
+        }
+        field.setOnEditorActionListener { _, _, _ -> look(); true }
+        field.setOnClickListener { typing.showSoftInput(field, 0) }
+        showPanel(tr("Place"), tr("For the weather and the light in the screensaver. Only the position of the city is sent to Open-Meteo, never yours."), listOf(tr("Search") to ::look, tr("Cancel") to { closePanel() }),
+            body = field.apply { minimumHeight = dp(54); minHeight = dp(54) }, back = from)
+        field.requestFocus(); field.post { typing.showSoftInput(field, 0) }
+    }
+    private val vpn by lazy { Vpn(this) { on -> vpnOn = on; vpnSign.visibility = if (on) View.VISIBLE else View.GONE; updateState(); quick.forEach { it() } } }
+
+    private fun buildVpnSign() = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE; contentDescription = tr("VPN on")
+        val green = tone(92, 224, 132)
+        addView(ImageView(context).apply { setImageResource(R.drawable.ic_shield); setColorFilter(green) }, LinearLayout.LayoutParams(dp(15), dp(15)))
+        addView(text(13.5f, green, 500).apply { text = tr("VPN on") }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(5) })
+    }
+
+    // ---------- Moving a card (hold OK) ----------
+
+    private fun startMove() {
+        if (tiles[selected].isConsole) return say(tr("A console that is on always stays first"))
+        if (game != null && tiles[selected].name == matchApp) return say(tr("There is a match today: %s stays in front", matchApp))
+        moving = true
+        hint.text = tr("Move with ◀ ▶, then press OK")
+        outline(cards[selected], true)
+    }
+
+    private fun endMove() {
+        moving = false
+        hint.text = LABEL
+        outline(cards[selected], true)
+        val names = tiles.filter { !it.isConsole }.map { it.name }.toMutableList()
+        // On a match day this app is only in front for the day: its own place is kept.
+        val usual = prefs.getString("order", "")!!.split("|").ifEmpty { null }?.indexOf(matchApp)?.takeIf { it >= 0 } ?: APPS.indexOfFirst { it.name == matchApp }
+        if (game != null && names.remove(matchApp)) names.add(usual.coerceIn(0, names.size), matchApp)
+        prefs.edit().putString("order", names.joinToString("|")).apply()
+    }
+
+    private fun moveBy(step: Int) {
+        val from = selected; val to = from + step
+        if (to !in tiles.indices || tiles[to].isConsole || (game != null && tiles[to].name == matchApp)) return
+        Collections.swap(tiles, from, to)
+        for (i in listOf(from, to)) {
+            bind(i)
+        }
+        cards[to].view.requestFocus()
+    }
+
+    override fun dispatchKeyEvent(e: KeyEvent): Boolean {
+        touched = true; lastKey = SystemClock.elapsedRealtime()
+        if (quick.isNotEmpty() && e.keyCode in listOf(KeyEvent.KEYCODE_VOLUME_UP, KeyEvent.KEYCODE_VOLUME_DOWN, KeyEvent.KEYCODE_VOLUME_MUTE)) main.postDelayed({ quick.forEach { it() } }, 120)
+        if (typed(e)) return true
+        if (moving && e.action == KeyEvent.ACTION_DOWN) when (e.keyCode) {
+            KeyEvent.KEYCODE_DPAD_LEFT -> { moveBy(-1); return true }
+            KeyEvent.KEYCODE_DPAD_RIGHT -> { moveBy(1); return true }
+            KeyEvent.KEYCODE_DPAD_UP, KeyEvent.KEYCODE_DPAD_DOWN -> return true
+            KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER -> { if (e.repeatCount == 0) endMove(); return true }
+        }
+        return super.dispatchKeyEvent(e)
+    }
+
+    // ---------- All apps ----------
+
+    /** One app on the "All apps" page: tile is set for those that are also on the home screen. */
+    private class Entry(val name: String, val info: ResolveInfo?, val tile: Tile?)
+
+    private fun allEntries(): Pair<List<Entry>, List<Entry>> {
+        val found = LinkedHashMap<String, ResolveInfo>()
+        for (cat in listOf(Intent.CATEGORY_LEANBACK_LAUNCHER, Intent.CATEGORY_LAUNCHER))
+            for (r in packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(cat), 0))
+                if (r.activityInfo.packageName != packageName) found.putIfAbsent(r.activityInfo.packageName, r)
+        val home = orderedApps()
+        val mine = home.mapNotNull { t ->
+            val r = t.packages.firstNotNullOfOrNull(found::get)
+            if (r == null && demo?.contains("apps") != true) null else Entry(t.name, r, t)
+        }
+        val taken = mine.flatMap { it.tile!!.packages }
+        val rest = found.values.filter { it.activityInfo.packageName !in taken }.map { r -> Entry(r.loadLabel(packageManager).toString(), r, APPS.firstOrNull { r.activityInfo.packageName in it.packages }) }
+        return mine to rest.sortedBy { it.name.lowercase() }
+    }
+
+    /** focus: package of the app to start on. */
+    private fun openAllApps(focus: String? = null) {
+        allAppCards.forEach { keyRules.remove(it.view) }
+        val (mine, all) = allEntries()
+        val (tcl, others) = all.partition { it.info?.activityInfo?.packageName?.startsWith(TCL) == true }
+        val rest = others + tcl
+        val glowBack = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY }
+        val glowFront = ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY }
+        var shown = 0
+        fun light(c: Int) {
+            if (c == shown) return
+            shown = c
+            glowFront.animate().cancel()
+            glowBack.setImageDrawable(glowFront.drawable); glowBack.alpha = glowFront.alpha
+            glowFront.setImageBitmap(Artwork.ambient(c)); glowFront.colorFilter = Look.filter; glowBack.colorFilter = Look.filter; glowFront.alpha = 0f
+            glowFront.animate().alpha(1f).setDuration(500)
+        }
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(104), dp(8), 0, dp(70)) }
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false; isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(dp(46)); overScrollMode = View.OVER_SCROLL_NEVER; isFocusable = false
+            clipToPadding = false; addView(column)
+        }
+        val rows = ArrayList<List<Card>>()
+        fun section(name: String, entries: List<Entry>) {
+            if (entries.isEmpty()) return
+            column.addView(text(14f, tone(190, 255, 255, 255), 500).apply { text = name }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(if (rows.isEmpty()) 4 else 22); bottomMargin = dp(14) })
+            for (part in entries.chunked(4)) {
+                val line = LinearLayout(this).apply { clipChildren = false; clipToPadding = false }
+                rows.add(part.map { e ->
+                    lateinit var c: Card
+                    c = newCard(click = { openEntry(e) }) {
+                        light(c.view.tag as? Int ?: Color.rgb(90, 100, 130))
+                        scroll.post { scroll.smoothScrollTo(0, if (rows.firstOrNull()?.contains(c) == true) 0 else maxOf(0, line.top - dp(150))) }
+                    }
+                    bindEntry(c, e)
+                    c.view.setOnLongClickListener { entryMenu(e, c, onHome = e in mine); true }
+                    line.addView(c.cell, LinearLayout.LayoutParams(dp(CARD_W), dp(CARD_H)).apply { rightMargin = dp(16) })
+                    c
+                })
+                column.addView(line, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(16) })
+            }
+        }
+        section(LABEL, mine); section(tr("Other apps"), others); section(tr("TCL apps"), tcl)
+        rows.forEachIndexed { y, line -> line.forEachIndexed { x, c ->
+            fun go(to: Card?) { to?.view?.requestFocus() }
+            c.view.onKey(KeyEvent.KEYCODE_DPAD_LEFT) { go(line.getOrNull(x - 1)) }
+            c.view.onKey(KeyEvent.KEYCODE_DPAD_RIGHT) { go(line.getOrNull(x + 1)) }
+            c.view.onKey(KeyEvent.KEYCODE_DPAD_UP) { rows.getOrNull(y - 1)?.let { go(it[minOf(x, it.lastIndex)]) } }
+            c.view.onKey(KeyEvent.KEYCODE_DPAD_DOWN) { rows.getOrNull(y + 1)?.let { go(it[minOf(x, it.lastIndex)]) } }
+        } }
+        allAppCards = rows.flatten()
+
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val head = LinearLayout(this).apply { gravity = Gravity.BOTTOM; setPadding(dp(104), dp(34), 0, dp(12)) }
+        head.addView(text(40f, weight = 600).apply { text = tr("All apps") })
+        head.addView(text(16f, tone(150, 255, 255, 255)).apply { text = "${mine.size + rest.size}" }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(12); bottomMargin = dp(6) })
+        page.addView(head)
+        page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        allApps.removeAllViews()
+        for (v in listOf(glowBack, glowFront, page)) allApps.addView(v, FrameLayout.LayoutParams(-1, -1))
+        allApps.visibility = View.VISIBLE; home.visibility = View.INVISIBLE
+        page.alpha = 0f; page.translationY = dp(26).toFloat()
+        page.animate().alpha(1f).translationY(0f).setDuration(260).setInterpolator(DecelerateInterpolator())
+        (allAppCards.getOrNull((mine + rest).indexOfFirst { focus != null && it.info?.activityInfo?.packageName == focus }) ?: allAppCards.firstOrNull())?.view?.requestFocus()
+    }
+
+    /** Opened by holding OK on an app: this is where the home screen is put together. */
+    private fun entryMenu(e: Entry, c: Card, onHome: Boolean) {
+        val pkg = e.info?.activityInfo?.packageName
+        val tile = e.tile ?: pkg?.let(::ownTile) ?: return
+        showPanel(e.name, if (onHome) tr("On Home") else tr("Not on Home"), listOfNotNull(
+            (if (onHome) tr("Remove from Home") else tr("Add to Home")) to { closePanel(); if (setOnHome(tile, !onHome)) openAllApps(pkg) },
+            pkg?.let { tr("App info") to { closePanel(); appInfo(it) } },
+        )) { c.view }
+    }
+
+    /** Logo or banner fills the tile; an app that only has an icon gets it beside its name, on its own colour. */
+    private fun bindEntry(c: Card, e: Entry) {
+        c.view.contentDescription = e.name
+        outline(c, false)
+        fun tint(accent: Int) { c.view.tag = accent; c.glow.setColorFilter(Artwork.mix(accent, Color.WHITE, .12f)) }
+        val t = e.tile
+        if (t != null && logoId(t) != 0) {
+            tint(t.accent); c.face.setColor(faceOf(t))
+            c.logo.setImageDrawable(logoOf(t)); c.logo.scaleType = ImageView.ScaleType.FIT_CENTER; c.logo.setPadding(dp(24), dp(20), dp(24), dp(20))
+            return
+        }
+        tint(t?.accent ?: Color.rgb(90, 100, 130)); c.face.setColor(tone(26, 28, 36))
+        val info = e.info?.activityInfo ?: return
+        worker.execute {
+            val banner = info.loadBanner(packageManager)?.let { bannerOf(info.packageName, it) }
+            val picture = banner ?: info.loadIcon(packageManager)
+            val colour = Artwork.mainColour(picture)
+            main.post {
+                if (t == null) tint(colour)
+                if (banner != null) c.logo.setImageDrawable(banner) else {
+                    c.face.setColor(Artwork.mix(colour, Color.rgb(16, 18, 24), .66f))
+                    c.view.addView(LinearLayout(this).apply {
+                        gravity = Gravity.CENTER; setPadding(dp(14), 0, dp(14), 0)
+                        addView(ImageView(context).apply { setImageDrawable(picture) }, LinearLayout.LayoutParams(dp(42), dp(42)))
+                        addView(text(15f, weight = 600).apply { text = e.name; maxLines = 2; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(96) }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(10) })
+                    }, FrameLayout.LayoutParams(-1, -1))
+                }
+            }
+        }
+    }
+
+    private fun openEntry(e: Entry) {
+        val a = e.info?.activityInfo ?: return
+        launch(Intent(Intent.ACTION_MAIN).setClassName(a.packageName, a.name), tr("Cannot open %s", e.name))
+    }
+
+    private fun closeAllApps() {
+        allAppCards.forEach { keyRules.remove(it.view) }; allAppCards = emptyList()
+        forgetSettings()
+        (searchKeys.flatten() + hintViews).forEach { keyRules.remove(it) }; searchKeys = emptyList(); hintViews = emptyList(); filmsChanged = { }
+        searchField?.let { keyRules.remove(it); keyboard().hideSoftInputFromWindow(it.windowToken, 0) }; searchField = null
+        home.visibility = View.VISIBLE; allApps.visibility = View.GONE; allApps.removeAllViews()
+        cards[selected].view.requestFocus()
+        planLive()
+    }
+
+    // ---------- Search ----------
+
+    private var searchField: EditText? = null
+    private var searchKeys: List<List<View>> = emptyList()
+    private var hintViews: List<View> = emptyList()
+
+    /** From the results back to the keyboard. */
+    private fun toKeys() { (searchKeys.lastOrNull()?.getOrNull(1) ?: searchField)?.requestFocus() }
+
+    /** Letters from a real keyboard work while the drawn one is in use. */
+    private fun typed(e: KeyEvent): Boolean {
+        val f = searchField ?: return false
+        if (f.hasFocus() || panel.visibility == View.VISIBLE || pages.open || filmPage.visibility == View.VISIBLE || e.action != KeyEvent.ACTION_DOWN) return false
+        val c = e.unicodeChar
+        val key = when { e.keyCode == KeyEvent.KEYCODE_DEL -> Keys.BACK; e.keyCode == KeyEvent.KEYCODE_SPACE -> Keys.SPACE; c > 32 && !Character.isISOControl(c) -> String(Character.toChars(c)); else -> return false }
+        Keys.type(f.text.toString(), key)?.let { f.setText(it); f.setSelection(f.length()) }
+        return true
+    }
+
+    private fun recent() = prefs.getString("recent", "")!!.split("\n").filter { it.isNotBlank() }
+    private fun remember(words: String) { val w = words.trim(); if (w.length >= 2) prefs.edit().putString("recent", (listOf(w) + recent().filter { !it.equals(w, true) }).take(6).joinToString("\n")).apply() }
+
+    /** Popular films and series that are in one's own apps, by the heading above them. */
+    private var popular: List<Pair<String, List<Film>>> = emptyList()
+    private var popularAt = 0L
+    /** Titles many people look for, to finish what is being typed. */
+    private var knownTitles: List<String> = emptyList()
+    private var popularLand = ""
+    /** The most recent ones; older ones are loaded again when needed. */
+    private val posters = android.util.LruCache<String, Bitmap>(40)
+    /** What was said aloud, until its film is found and chosen. */
+    private var spoken: String? = null
+
+    private fun keyboard() = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
+
+    /** Words go in at the top; below are matching apps, things being watched, and the apps to search in. */
+    private fun openSearch() {
+        allAppCards.forEach { keyRules.remove(it.view) }; allAppCards = emptyList()
+        val entries = allEntries().let { it.first + it.second }
+        fun box(f: Boolean) = GradientDrawable().apply {
+            cornerRadius = dp(18).toFloat(); setColor(tone(if (f) 46 else 26, 255, 255, 255)); setStroke(dp(if (f) 2 else 1), if (f) INK else tone(48, 255, 255, 255))
+        }
+        val body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val pad = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(104), 0, dp(48), dp(14)) }
+        val padHeight = 4 * 38 + 3 * 6 + 14 + 42
+        var keysShown = true
+        /** Makes room for the results while they are in use. */
+        fun showKeys(yes: Boolean) {
+            if (yes == keysShown) return
+            keysShown = yes
+            if (yes) (body.getChildAt(1) as? ScrollView)?.smoothScrollTo(0, 0)
+            body.animate().translationY(if (yes) 0f else -dp(padHeight).toFloat()).setDuration(220).setInterpolator(DecelerateInterpolator())
+            pad.animate().alpha(if (yes) 1f else 0f).setDuration(if (yes) 220 else 90)
+        }
+        val field = EditText(this).apply {
+            textSize = 24f; typeface = outfit(500); setTextColor(INK)
+            hint = tr("Films, series, videos or apps"); setHintTextColor(tone(120, 255, 255, 255))
+            showSoftInputOnFocus = false // OK opens the keyboard of the TV, for typing with the phone
+            isSingleLine = true; imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH or android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            setPadding(dp(22), 0, dp(22), 0); background = box(false); contentDescription = tr("Search")
+            setOnFocusChangeListener { _, f -> background = box(f); if (f) showKeys(true) }
+        }
+        searchField = field
+        val mic = ImageView(this).apply {
+            setImageResource(R.drawable.ic_mic); setColorFilter(INK); setPadding(dp(17), dp(17), dp(17), dp(17)); isFocusable = true; isClickable = true
+            background = box(false); contentDescription = tr("Search by voice")
+            setOnFocusChangeListener { _, f -> background = box(f); if (f) showKeys(true) }
+            setOnClickListener { listen() }
+        }
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(104), dp(8), 0, dp(70)) }
+        val scroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = false; isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(dp(40)); overScrollMode = View.OVER_SCROLL_NEVER; isFocusable = false
+            clipToPadding = false; addView(column)
+        }
+        // Suggestions above the keyboard: kinds of films to begin with, then titles that finish what is being typed.
+        val hints = LinearLayout(this)
+        val hintBox = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; isFocusable = false; addView(hints) }
+        var hintNames: List<String> = emptyList()
+        /** The kind of films that is shown instead of the usual page, and what was found. */
+        var idea: String? = null; var ideaFilms: List<Pair<String, List<Film>>> = emptyList()
+        var fresh: () -> Unit = { }
+
+        var films: List<Film> = emptyList()
+        fun show(words: String) {
+            val at = allAppCards.firstOrNull { it.view.hasFocus() }?.view?.contentDescription
+            if (at != null) toKeys()
+            allAppCards.forEach { keyRules.remove(it.view) }
+            column.removeAllViews()
+            val rows = ArrayList<List<Card>>()
+            fun <T> section(name: String, items: List<T>, click: (T) -> Unit, under: ((T) -> String)? = null, w: Int = CARD_W, h: Int = CARD_H, second: ((T, TextView) -> Unit)? = null, fill: (Card, T) -> Unit) {
+                if (items.isEmpty()) return
+                val top = rows.isEmpty()
+                val head = text(14f, tone(190, 255, 255, 255), 500).apply { text = name; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(700); if (name.isEmpty()) visibility = View.GONE }
+                column.addView(head, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(if (top) 4 else 18); bottomMargin = dp(14) })
+                val line = LinearLayout(this).apply { clipChildren = false; clipToPadding = false }
+                rows.add(items.take(if (w < 150) 6 else 4).map { x ->
+                    val c = newCard(w, h, if (h < 60) 12 else HALO, click = { remember(field.text.toString()); click(x) }) { showKeys(false); scroll.post { scroll.smoothScrollTo(0, if (top) 0 else maxOf(0, line.top - dp(110))) } }
+                    fill(c, x)
+                    line.addView(LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false
+                        addView(c.cell, LinearLayout.LayoutParams(-1, dp(h)))
+                        if (under != null) addView(text(13.5f, tone(215, 255, 255, 255)).apply { text = under(x); maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(11) })
+                        if (second != null) addView(text(12f, tone(150, 255, 255, 255)).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; second(x, this) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(2) })
+                    }, LinearLayout.LayoutParams(dp(w), -2).apply { rightMargin = dp(16) })
+                    c
+                })
+                column.addView(line, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(10) })
+            }
+            if (words.isBlank() && idea == null) section(tr("Recent searches"), recent().take(5).let { if (it.isEmpty()) it else it + FORGET }, {
+                if (it == FORGET) { prefs.edit().remove("recent").apply(); toKeys(); show("") }
+                else { field.setText(it); field.setSelection(it.length); allAppCards.firstOrNull()?.view?.requestFocus() }
+            }, w = 124, h = 46) { c, r ->
+                if (r != FORGET) c.view.setOnLongClickListener { prefs.edit().putString("recent", (recent() - r).joinToString("\n")).apply(); toKeys(); show(""); true }
+                c.view.contentDescription = r; c.face.setColor(tone(30, 32, 40)); outline(c, false); c.glow.setColorFilter(Color.rgb(150, 160, 200))
+                c.word.apply { setTextColor(INK); textSize = 14f; ellipsize = TextUtils.TruncateAt.END; setPadding(dp(10), 0, dp(10), 0); text = r }
+            }
+            section("App", entries.filter { Search.matches(it.name, words) }, { openEntry(it) }) { c, e -> bindEntry(c, e) }
+            section(WATCH_LABEL, programs.indices.filter { Search.matches(programs[it].title, words) }, { resume(it) }, { programs[it].title }) { c, i ->
+                val p = programs[i]
+                c.view.contentDescription = p.title; c.face.setColor(tone(30, 32, 40)); outline(c, false)
+                c.glow.setColorFilter(Artwork.mix(tileOf(p)?.accent ?: Color.rgb(90, 100, 130), Color.WHITE, .12f))
+                c.logo.setImageDrawable(programCards.getOrNull(i)?.picture?.drawable)
+            }
+            for ((heading, list) in if (words.isBlank() && idea != null) ideaFilms else if (words.isBlank()) myList().chunked(6).mapIndexed { n, part -> (if (n == 0) tr("My list") else "") to part } + popular else listOf(tr("Films and series") to films)) section(heading, list, { filmMenu(it) }, { it.title }, 124, 184, if (Where.ready) { f, t -> offerLine(f, t) } else null) { c, f ->
+                c.view.contentDescription = f.title; c.face.setColor(tone(30, 32, 40)); outline(c, false)
+                c.glow.setColorFilter(Color.rgb(150, 160, 200)); c.logo.setImageBitmap(posters.get(f.id))
+                // Its name stands in for a missing poster.
+                c.word.apply { setTextColor(INK); textSize = 14f; maxLines = 4; setPadding(dp(10), 0, dp(10), 0); text = if (posters.get(f.id) != null) "" else f.title }
+                if (posters.get(f.id) == null && !lookups.isShutdown) lookups.execute {
+                    val b = WatchNext.poster(this, f.poster)
+                    main.post { if (b != null) { posters.put(f.id, b); c.logo.setImageBitmap(b); c.word.text = "" } }
+                }
+            }
+            if (words.isNotBlank()) section(tr("Search \u201C%s\u201D in", words.trim()), Search.apps.mapNotNull { a -> entries.firstOrNull { it.info?.activityInfo?.packageName == a } },
+                { e -> searchIn(e.info!!.activityInfo.packageName, e.name, words) }) { c, e ->
+                bindEntry(c, e); c.view.contentDescription = tr("Search in %s", e.name)
+            }
+            rows.forEachIndexed { y, line -> line.forEachIndexed { x, c ->
+                fun go(to: Card?) { to?.view?.requestFocus() }
+                c.view.onKey(KeyEvent.KEYCODE_DPAD_LEFT) { go(line.getOrNull(x - 1)) }
+                c.view.onKey(KeyEvent.KEYCODE_DPAD_RIGHT) { go(line.getOrNull(x + 1)) }
+                c.view.onKey(KeyEvent.KEYCODE_DPAD_UP) { if (y == 0) toKeys() else rows[y - 1].let { go(it[minOf(x, it.lastIndex)]) } }
+                c.view.onKey(KeyEvent.KEYCODE_DPAD_DOWN) { rows.getOrNull(y + 1)?.let { go(it[minOf(x, it.lastIndex)]) } }
+            } }
+            allAppCards = rows.flatten()
+            scroll.scrollTo(0, 0)
+            if (at != null) allAppCards.firstOrNull { it.view.contentDescription == at }?.view?.requestFocus()
+        }
+        fun choose(i: Films.Idea) {
+            idea = i.name; ideaFilms = emptyList(); show("")
+            val land = country()
+            if (!lookups.isShutdown) lookups.execute {
+                val mine = Service.values().filter(::has)
+                val found = listOf(tr("%s: series", i.name) to Films.of(i, true, land, mine), tr("%s: films", i.name) to Films.of(i, false, land, mine)).filter { it.second.isNotEmpty() }
+                main.post { if (searchField === field && idea == i.name && field.text.isBlank()) {
+                    if (found.isEmpty()) { idea = null; show(""); say(tr("Nothing found")) } else { ideaFilms = found; show(""); if (hints.hasFocus()) allAppCards.firstOrNull()?.view?.requestFocus() }
+                } }
+            }
+        }
+        fun suggest() {
+            val words = field.text.toString(); val ideas = if (words.isBlank() && Where.hasKey) Films.ideas else emptyList()
+            val names = if (words.isBlank()) ideas.map { it.name } else Search.endings(words, recent() + programs.map { it.title } + myList().map { it.title } + entries.map { it.name } + knownTitles + films.map { it.title })
+            if (names == hintNames) return
+            if (hints.hasFocus()) searchKeys[0][0].requestFocus()
+            hintViews.forEach { keyRules.remove(it) }; hintNames = names; hints.removeAllViews()
+            hintViews = names.mapIndexed { i, name -> text(13.5f, weight = 500).apply {
+                val bg = GradientDrawable().apply { cornerRadius = dp(16).toFloat() }
+                fun paint(f: Boolean) { bg.setColor(if (f) INK else Color.TRANSPARENT); bg.setStroke(dp(1), tone(if (f) 0 else 64, 255, 255, 255)); setTextColor(if (f) tone(16, 17, 22) else tone(225, 255, 255, 255)) }
+                text = name; contentDescription = name; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(260); gravity = Gravity.CENTER; background = bg; isFocusable = true; isClickable = true; setPadding(dp(14), 0, dp(14), 0); paint(false)
+                setOnFocusChangeListener { _, f -> paint(f); if (f) showKeys(true) }
+                setOnClickListener { if (ideas.isNotEmpty()) choose(ideas[i]) else { spoken = name; remember(name); field.setText(name); field.setSelection(name.length) } }
+                onKey(KeyEvent.KEYCODE_DPAD_LEFT) { hintViews.getOrNull(i - 1)?.requestFocus() }; onKey(KeyEvent.KEYCODE_DPAD_RIGHT) { hintViews.getOrNull(i + 1)?.requestFocus() }
+                onKey(KeyEvent.KEYCODE_DPAD_UP) { field.requestFocus() }; onKey(KeyEvent.KEYCODE_DPAD_DOWN) { searchKeys[0][minOf(i, searchKeys[0].lastIndex)].requestFocus() }
+                hints.addView(this, LinearLayout.LayoutParams(-2, dp(32)).apply { if (i > 0) leftMargin = dp(8) })
+            } }
+            hintBox.scrollTo(0, 0)
+        }
+        fresh = { suggest() }
+        filmsChanged = { if (searchField === field && field.text.isBlank() && idea == null) show("") }
+        // Asks half a second after the last letter.
+        val ask = Runnable {
+            val words = field.text.toString()
+            if (words.trim().length >= 2 && !lookups.isShutdown) lookups.execute {
+                if (searchField === field && field.text.toString() == words) {
+                    val found = Films.find(words)
+                    main.post { if (searchField === field && field.text.toString() == words) {
+                        if (found != null) { films = found; show(words); suggest() }
+                        if (spoken == words) { spoken = null; (allAppCards.firstOrNull { it.view.contentDescription == found?.firstOrNull()?.title } ?: allAppCards.firstOrNull())?.view?.requestFocus() }
+                    } }
+                }
+            }
+        }
+        fun toResults() { scroll.scrollTo(0, 0); allAppCards.firstOrNull()?.let { keyboard().hideSoftInputFromWindow(field.windowToken, 0); it.view.requestFocus() } }
+
+        field.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) { }
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) { }
+            override fun afterTextChanged(s: android.text.Editable) { films = emptyList(); idea = null; show(s.toString()); fresh(); main.removeCallbacks(ask); main.postDelayed(ask, 500) }
+        })
+        field.setOnEditorActionListener { _, _, e -> if (e == null || e.action == KeyEvent.ACTION_DOWN) toResults(); true }
+        field.setOnClickListener { keyboard().showSoftInput(field, 0) }
+        field.onKey(KeyEvent.KEYCODE_DPAD_RIGHT) { mic.requestFocus() }
+        field.onKey(KeyEvent.KEYCODE_DPAD_DOWN) { (hintViews.firstOrNull() ?: searchKeys[0][0]).requestFocus() }
+        field.onKey(KeyEvent.KEYCODE_DPAD_UP) { }
+        mic.onKey(KeyEvent.KEYCODE_DPAD_LEFT) { field.requestFocus() }
+        mic.onKey(KeyEvent.KEYCODE_DPAD_DOWN) { (hintViews.lastOrNull() ?: searchKeys[0].last()).requestFocus() }
+        mic.onKey(KeyEvent.KEYCODE_DPAD_RIGHT) { }
+        mic.onKey(KeyEvent.KEYCODE_DPAD_UP) { }
+
+        pad.addView(hintBox, LinearLayout.LayoutParams(-1, dp(32)).apply { bottomMargin = dp(10) })
+        var more = false
+        searchKeys = Keys.rows(false).mapIndexed { y, row ->
+            val line = LinearLayout(this)
+            val views = row.indices.map { x ->
+                val bg = GradientDrawable().apply { cornerRadius = dp(10).toFloat() }
+                text(if (y < 3) 17f else 14.5f, weight = 500).apply {
+                    text = row[x]; contentDescription = row[x]; gravity = Gravity.CENTER; isFocusable = true; isClickable = true; background = bg
+                    fun paint(f: Boolean) { bg.setColor(if (f) INK else tone(24, 255, 255, 255)); setTextColor(if (f) tone(16, 17, 22) else INK) }
+                    paint(false)
+                    setOnFocusChangeListener { _, f -> paint(f); if (f) showKeys(true) }
+                    setOnClickListener {
+                        val key = Keys.rows(more)[y][x]
+                        when (key) {
+                            Keys.MORE, Keys.LETTERS -> { more = !more; Keys.rows(more).forEachIndexed { r, keys -> keys.forEachIndexed { i, k -> (searchKeys[r][i] as TextView).apply { text = k; contentDescription = k } } } }
+                            Keys.DONE -> toResults()
+                            else -> Keys.type(field.text.toString(), key)?.let { field.setText(it); field.setSelection(field.length()) }
+                        }
+                    }
+                    onKey(KeyEvent.KEYCODE_DPAD_LEFT) { searchKeys[y].getOrNull(x - 1)?.requestFocus() }
+                    onKey(KeyEvent.KEYCODE_DPAD_RIGHT) { searchKeys[y].getOrNull(x + 1)?.requestFocus() }
+                    onKey(KeyEvent.KEYCODE_DPAD_UP) { if (y > 0) searchKeys[y - 1][Keys.across(y, x, y - 1)].requestFocus() else (hintViews.getOrNull(minOf(x, hintViews.lastIndex)) ?: if (x >= 10) mic else field).requestFocus() }
+                    onKey(KeyEvent.KEYCODE_DPAD_DOWN) { if (y < 3) searchKeys[y + 1][Keys.across(y, x, y + 1)].requestFocus() else toResults() }
+                }
+            }
+            // Equal columns, and wide keys that also cover the gaps between them.
+            val unit = (960 - 104 - 48 - 6 * (Keys.COLUMNS - 1)) / Keys.COLUMNS.toFloat()
+            views.forEachIndexed { x, v -> val n = Keys.spans(y)[x]; line.addView(v, LinearLayout.LayoutParams(dp(unit * n + 6 * (n - 1)), dp(38)).apply { if (x > 0) leftMargin = dp(6) }) }
+            pad.addView(line, LinearLayout.LayoutParams(-1, dp(38)).apply { if (y > 0) topMargin = dp(6) })
+            views
+        }
+
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        page.addView(LinearLayout(this).apply {
+            setPadding(dp(104), dp(40), dp(48), dp(20))
+            addView(field, LinearLayout.LayoutParams(0, dp(60), 1f)); addView(mic, LinearLayout.LayoutParams(dp(60), dp(60)).apply { leftMargin = dp(12) })
+        })
+        body.addView(pad, LinearLayout.LayoutParams(-1, dp(padHeight)))
+        body.addView(scroll, LinearLayout.LayoutParams(-1, dp(420)))
+        // Cut off below the search box, so the results slide away under it.
+        page.addView(FrameLayout(this).apply { addView(body, FrameLayout.LayoutParams(-1, dp(padHeight + 420))) }, LinearLayout.LayoutParams(-1, 0, 1f))
+        allApps.removeAllViews()
+        allApps.addView(ImageView(this).apply { scaleType = ImageView.ScaleType.FIT_XY; setImageBitmap(Artwork.ambient(Color.rgb(86, 98, 150))); colorFilter = Look.filter }, FrameLayout.LayoutParams(-1, -1))
+        allApps.addView(page, FrameLayout.LayoutParams(-1, -1))
+        allApps.visibility = View.VISIBLE; home.visibility = View.INVISIBLE
+        searchKeys[1][4].requestFocus()
+        show(""); suggest()
+        val land = country()
+        if ((popular.isEmpty() || land != popularLand || SystemClock.elapsedRealtime() - popularAt > 6 * 3_600_000L) && !lookups.isShutdown) lookups.execute {
+            val mine = Service.values().filter(::has)
+            val p = (listOf(tr("Popular films in your apps") to Films.popular(false, land, mine), tr("Popular series in your apps") to Films.popular(true, land, mine)).filter { it.second.isNotEmpty() })
+                .ifEmpty { listOf(tr("Popular this week") to Films.popular()).filter { it.second.isNotEmpty() } }
+                .let { list -> programs.firstOrNull()?.let { now -> Films.like(now.title, now.season != null || now.episode != null).ifEmpty { null }?.let { listOf(tr("Because you watch %s", now.title) to it) } }.orEmpty() + list }
+            val week = Films.popular().map { it.title }
+            main.post { knownTitles = (p.flatMap { it.second }.map { it.title } + week).distinct(); if (p.isNotEmpty()) { popular = p; popularAt = SystemClock.elapsedRealtime(); popularLand = land; if (searchField === field && field.text.isBlank()) show("") } }
+        }
+    }
+
+    private fun searchIn(pkg: String, name: String, words: String) = launch(Intent(Intent.ACTION_VIEW, Search.link(pkg, words)).setPackage(pkg), tr("Cannot search in %s", name))
+
+    private fun country() = prefs.getString("country", BuildConfig.COUNTRY)!!
+
+    /** The service that has it, below its poster. */
+    private fun offerLine(f: Film, t: TextView) {
+        val land = country()
+        t.text = "…"
+        if (!lookups.isShutdown) lookups.execute {
+            val o = offerOf(f.id, land)
+            main.post { t.text = o?.line.orEmpty()
+                // Green: here. Yellow: only in another country.
+                if (o?.services?.isNotEmpty() == true) t.setTextColor(GREEN) else if (o?.abroad?.isNotEmpty() == true) t.setTextColor(YELLOW) }
+        }
+    }
+
+    private var filmOpen: Film? = null
+
+    /** Where this film can be watched, with the way straight to it where there is one. */
+    private fun filmMenu(f: Film) {
+        if (Where.hasKey && "/" in f.id) return openFilm(f)
+        val from = allAppCards.firstOrNull { it.view.hasFocus() }
+        filmOpen = f
+        showPanel(f.title, "${f.detail}\n" + tr("Checking where to watch it…"), listOf(tr("Close") to { closePanel() })) { from?.view }
+        val land = country()
+        if (!lookups.isShutdown) lookups.execute {
+            val offer = offerOf(f.id, land); val links = Where.links(f.id)
+            main.post { if (!isDestroyed && filmOpen === f && panel.visibility == View.VISIBLE) showOffer(f, offer, links, land) { from?.view } }
+        }
+    }
+
+    private fun has(s: Service) = try { packageManager.getApplicationInfo(s.pkg, 0); true } catch (e: Exception) { false }
+
+    /** The buttons that lead to a film: its own page in an app, else that app's search, else just the app. */
+    private fun ways(name: String, offer: Offer?, links: Links): List<Pair<String, () -> Unit>> {
+        /** sure: it is known to be there. */
+        fun way(s: Service, sure: Boolean): Pair<String, () -> Unit>? {
+            if (!has(s)) return if (sure) tr("Install %s", s.label) to { closePanel(); launch(Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${s.pkg}")), tr("Play Store not available")) } else null
+            val page = links.of(s)
+            return when {
+                page != null -> (if (sure) tr("Open in %s", s.label) else tr("Try in %s", s.label)) to { closePanel()
+                    launch(Intent(Intent.ACTION_VIEW, Uri.parse(page)).setPackage(s.pkg).putExtra("source", "30"), tr("Cannot open %s", s.label)) }
+                s.pkg in Search.apps -> tr("Search in %s", s.label) to { closePanel(); searchIn(s.pkg, s.label, name) }
+                sure -> tr("Open %s", s.label) to { closePanel(); packageManager.getLeanbackLaunchIntentForPackage(s.pkg)?.let { launch(it, tr("Cannot open %s", s.label)) }; Unit }
+                else -> null
+            }
+        }
+        if (offer == null) return Service.values().mapNotNull { way(it, false) }
+        if (offer.services.isNotEmpty()) return offer.services.mapNotNull { way(it, true) }
+        if (offer.abroad.isEmpty()) return emptyList()
+        val vpn = vpnApp()?.let { (pkg, name) -> appIntent(pkg)?.let { i -> (if (vpnOn) tr("%s (on)", name) else tr("Open %s", name)) to { closePanel(); launch(i, tr("Cannot open %s", name)) } } }
+        return listOfNotNull(vpn) + offer.abroad.keys.filter(::has).take(2).mapNotNull { way(it, true) }
+    }
+
+    private fun youTube(name: String): Pair<String, () -> Unit> = tr("Search on YouTube") to { closePanel(); searchIn(YOUTUBE, "YouTube", name) }
+
+    /** Without a key: a small panel with places to try. */
+    private fun showOffer(f: Film, offer: Offer?, links: Links, land: String, from: () -> View?) {
+        val name = offer?.title?.ifEmpty { null } ?: f.title
+        val about = if (offer == null) tr("Not sure which service has it. You can try here:") else if (offer.services.isNotEmpty()) tr("Included in %s", offer.services.joinToString(", ") { it.label }) else tr("Not included in your apps (%s)", Where.countryName(land))
+        showPanel(name, "${f.detail}\n$about", ways(name, offer, links) + listOf(youTube(name), tr("Close") to { closePanel() }), slide = false, back = from)
+    }
+
+    // ---------- Page of a film ----------
+
+    /** The cards on the page of a film, whose key rules have to go with them. */
+    private var filmViews: List<View> = emptyList()
+    /** The films that led to this one, so that Back goes through them. */
+    private val filmTrail = ArrayList<Film>()
+
+    private fun myList() = Films.fromText(prefs.getString("my_list", "[]")!!)
+
+    /**
+     * Poster on the left; what it is about and where it can be watched beside it; rating and people on the right; similar titles below.
+     * Fills up as the answers come in.
+     */
+    private fun openFilm(f: Film) {
+        filmOpen = f; filmViews.forEach { keyRules.remove(it) }; filmViews = emptyList()
+        val land = country()
+        val picture = ImageView(this).apply { scaleType = ImageView.ScaleType.CENTER_CROP; alpha = 0f }
+        fun shade(o: GradientDrawable.Orientation, vararg alphas: Int) = View(this).apply { background = GradientDrawable(o, alphas.map { tone(if (Look.light && it > 0) it + (255 - it) / 4 else it, 8, 9, 12) }.toIntArray()) }
+        val sheet = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(104), dp(44), dp(44), dp(40)) }
+        val scroll = ScrollView(this).apply { isVerticalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER; isFocusable = false; clipChildren = false; addView(sheet) }
+        val top = LinearLayout(this).apply { clipChildren = false; clipToPadding = false }
+        sheet.addView(top, LinearLayout.LayoutParams(-1, dp(FILM_TOP)))
+
+        // Left: the poster
+        val poster = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_CROP; background = GradientDrawable().apply { cornerRadius = dp(18).toFloat(); setColor(tone(30, 32, 40)) }; clipToOutline = true
+            setImageBitmap(posters.get(f.id))
+        }
+        top.addView(poster, LinearLayout.LayoutParams(dp(208), dp(312)))
+
+        // Middle: what it is, and the buttons in line with the foot of the poster
+        val middle = FrameLayout(this).apply { clipChildren = false; clipToPadding = false }
+        top.addView(middle, LinearLayout.LayoutParams(0, dp(312), 1f).apply { leftMargin = dp(28); rightMargin = dp(20) })
+        val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun add(v: View, gap: Int) = column.addView(v, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(gap) })
+        val kinds = Chips().apply { show(listOf(if (f.series) tr("Series") else tr("Film"))) }
+        val facts = text(14f, tone(210, 255, 255, 255), 450).apply { text = f.year; maxLines = 1 }
+        val about = text(14.5f, tone(222, 255, 255, 255)).apply { maxLines = 4; ellipsize = TextUtils.TruncateAt.END; setLineSpacing(dp(4).toFloat(), 1f); visibility = View.GONE }
+        val status = text(14.5f, tone(190, 255, 255, 255), 600).apply { text = tr("Checking where to watch it…"); maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
+        val places = text(12.5f, tone(200, 255, 255, 255)).apply { maxLines = 2; ellipsize = TextUtils.TruncateAt.END; setLineSpacing(dp(3).toFloat(), 1f); visibility = View.GONE }
+        val buttons = LinearLayout(this).apply { clipChildren = false; clipToPadding = false }
+        column.addView(kinds)
+        val head = text(titleSize(f.title), weight = 600).apply { text = f.title; letterSpacing = -.02f; maxLines = 2; ellipsize = TextUtils.TruncateAt.END }
+        add(head, 10)
+        add(facts, 6); add(about, 12); add(status, 12); add(places, 5)
+        middle.addView(column, FrameLayout.LayoutParams(-1, -2))
+        middle.addView(buttons, FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM))
+
+        // Right: rating and people
+        val right = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        top.addView(right, LinearLayout.LayoutParams(dp(196), dp(312)))
+        val rating = text(40f, weight = 700).apply { letterSpacing = -.03f }; val votes = text(12.5f, tone(180, 255, 255, 255))
+        val score = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.INVISIBLE
+            addView(LinearLayout(context).apply { gravity = Gravity.BOTTOM; addView(rating); addView(text(19f, tone(170, 255, 255, 255)).apply { text = "/10" }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(2); bottomMargin = dp(5) }) }); addView(votes) }
+        right.addView(score, LinearLayout.LayoutParams(-2, dp(72)))
+        val people = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; visibility = View.INVISIBLE; setPadding(dp(14), dp(12), dp(12), dp(4))
+            background = glassCard(18) }
+        right.addView(people, LinearLayout.LayoutParams(-1, dp(196)))
+        val more = filmButton(tr("Full cast"), small = true) { }.apply { visibility = View.INVISIBLE; gravity = Gravity.CENTER }
+        right.addView(more, LinearLayout.LayoutParams(-1, dp(36)).apply { topMargin = dp(8) })
+
+        // Below: similar titles
+        val heading = text(17f, weight = 600).apply { text = if (f.series) tr("Similar series") else tr("Similar films"); visibility = View.INVISIBLE }
+        val line = LinearLayout(this).apply { clipChildren = false; clipToPadding = false }
+        sheet.addView(heading); sheet.addView(line, LinearLayout.LayoutParams(-2, dp(232)).apply { topMargin = dp(16) })
+        val cards = ArrayList<Card>()
+
+        /** What stands beside what: buttons, then the cast; the similar titles below. */
+        fun toButton() { (buttons.getChildAt(0) ?: more).requestFocus() }
+        fun wire() {
+            filmViews.forEach { keyRules.remove(it) }
+            val row = (0 until buttons.childCount).map(buttons::getChildAt) + listOf(more).filter { it.visibility == View.VISIBLE }
+            row.forEachIndexed { i, v ->
+                v.onKey(KeyEvent.KEYCODE_DPAD_LEFT) { row.getOrNull(i - 1)?.requestFocus() }; v.onKey(KeyEvent.KEYCODE_DPAD_RIGHT) { row.getOrNull(i + 1)?.requestFocus() }
+                v.onKey(KeyEvent.KEYCODE_DPAD_UP) { }; v.onKey(KeyEvent.KEYCODE_DPAD_DOWN) { cards.firstOrNull()?.view?.requestFocus() }
+            }
+            cards.forEachIndexed { i, c ->
+                c.view.onKey(KeyEvent.KEYCODE_DPAD_LEFT) { cards.getOrNull(i - 1)?.view?.requestFocus() }; c.view.onKey(KeyEvent.KEYCODE_DPAD_RIGHT) { cards.getOrNull(i + 1)?.view?.requestFocus() }
+                c.view.onKey(KeyEvent.KEYCODE_DPAD_UP) { toButton() }; c.view.onKey(KeyEvent.KEYCODE_DPAD_DOWN) { }
+            }
+            filmViews = row + cards.map { it.view }
+        }
+        fun listed() = myList().any { it.id == f.id }
+        fun fill(ways: List<Pair<String, () -> Unit>>, busy: Boolean = false) {
+            // Whoever is already looking further down stays there.
+            val take = filmPage.visibility == View.VISIBLE && panel.visibility != View.VISIBLE && (buttons.hasFocus() || !filmPage.hasFocus())
+            val at = (0 until buttons.childCount).firstOrNull { buttons.getChildAt(it).hasFocus() && buttons.getChildAt(it).tag == "list" }
+            buttons.removeAllViews()
+            val room = dp(960 - 148 - 208 - 48 - 196); var used = 0
+            fun put(v: View) { v.measure(0, 0); if (buttons.childCount > 0 && used + v.measuredWidth > room) return; used += v.measuredWidth + dp(8); buttons.addView(v, LinearLayout.LayoutParams(-2, -2).apply { if (buttons.childCount > 0) leftMargin = dp(8) }) }
+            lateinit var mine: TextView
+            var brief = false // only the sign, when the others need the room
+            fun name() { mine.text = (if (listed()) "✓" else "+") + if (brief) "" else "  " + tr("My list"); mine.contentDescription = (if (listed()) "✓ " else "") + tr("My list") }
+            mine = filmButton("") { val l = myList(); prefs.edit().putString("my_list", Films.toText(if (listed()) l.filter { it.id != f.id } else (listOf(f) + l).take(40))).apply(); name() }.apply { tag = "list" }; name()
+            val all = if (busy) ways.take(1) else ways; val each = all.map { (label, go) -> filmButton(label, go = go) }
+            brief = (each.take(3) + mine).sumOf { it.measure(0, 0); it.measuredWidth + dp(8) } > room; name()
+            put(each[0]); if (!brief) put(mine); each.drop(1).forEach(::put); if (brief) { val last = buttons.getChildAt(buttons.childCount - 1); mine.measure(0, 0); if (buttons.childCount > 1 && used + mine.measuredWidth > room) { buttons.removeView(last); used -= last.measuredWidth + dp(8) }; put(mine) }
+            wire()
+            if (take) (if (at != null) mine else buttons.getChildAt(0)).requestFocus()
+        }
+        filmPage.removeAllViews()
+        filmPage.addView(picture, FrameLayout.LayoutParams(-1, -1))
+        filmPage.addView(shade(GradientDrawable.Orientation.LEFT_RIGHT, 215, 190, 125, 110, 185), FrameLayout.LayoutParams(-1, -1))
+        filmPage.addView(shade(GradientDrawable.Orientation.BOTTOM_TOP, 250, 200, 70, 30), FrameLayout.LayoutParams(-1, -1))
+        filmPage.addView(scroll, FrameLayout.LayoutParams(-1, -1))
+        sheet.addView(text(10.5f, tone(120, 255, 255, 255)).apply { text = tr("Data: TMDB, JustWatch") }, LinearLayout.LayoutParams(-2, -2).apply { gravity = Gravity.END })
+        filmPage.visibility = View.VISIBLE; allApps.visibility = View.INVISIBLE
+        fill(listOf(tr("One moment…") to { }), busy = true)
+        top.alpha = 0f; top.translationY = dp(18).toFloat()
+        top.animate().alpha(1f).translationY(0f).setDuration(260).setInterpolator(DecelerateInterpolator())
+
+        var details: Films.Details? = null; var offer: Offer? = null; var links = Links(); var open = 2
+        // The pages in the apps come from a slow place: waited for only a moment, added later if they still come.
+        var linksIn = false; var shown = false
+        /** Runs in the background, then done on the page if it is still this film's. */
+        fun <T> ask(question: () -> T, done: (T) -> Unit) { if (!filmWork.isShutdown) filmWork.execute {
+            val answer = question()
+            main.post { if (!isDestroyed && filmOpen === f && filmPage.indexOfChild(scroll) >= 0) done(answer) }
+        } }
+        fun arrived() {
+            if (open > 0 || !linksIn || filmOpen !== f) return
+            shown = true
+            val o = offer; val here = Where.countryName(land)
+            status.text = when {
+                o == null -> tr("Not sure which service has it")
+                o.services.isNotEmpty() -> tr("Included in %s", o.services.joinToString(", ") { it.label })
+                o.abroad.isNotEmpty() -> tr("Not in your apps in %s, but with the VPN", here)
+                else -> tr("Not in your apps")
+            }
+            if (o != null) status.setTextColor(if (o.services.isNotEmpty()) GREEN else if (o.abroad.isNotEmpty()) YELLOW else INK)
+            if (o != null) places.text = (o.abroad.entries.take(2).map { (s, at) -> (if (o.services.isEmpty()) "" else tr("With the VPN, ")) + "${s.label}:  ${Where.countryList(at, 3)}" } + listOfNotNull(
+                o.others.ifEmpty { null }?.let { tr("Also in: %s", it.take(3).joinToString(", ")) },
+                o.paid.ifEmpty { null }?.let { tr("To rent or buy: %s", it.take(3).joinToString(", ")) })).take(2).joinToString("\n")
+            places.visibility = if (places.text.isEmpty()) View.GONE else View.VISIBLE; if (places.text.isNotEmpty()) about.maxLines = if (head.lineCount > 1) 2 else 3
+            val trailer = details?.trailer?.let { key -> "Trailer" to { launch(Intent(Intent.ACTION_VIEW, Uri.parse("https://www.youtube.com/watch?v=$key")).setPackage(YOUTUBE), tr("Cannot open %s", "YouTube")) } }
+            fill(ways(f.title, o, links) + (trailer ?: youTube(f.title)))
+        }
+        fun person(p: Films.Person) = LinearLayout(this).apply {
+            gravity = Gravity.CENTER_VERTICAL
+            val face = ImageView(context).apply { scaleType = ImageView.ScaleType.CENTER_CROP; background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(tone(60, 255, 255, 255)) }; clipToOutline = true }
+            addView(face, LinearLayout.LayoutParams(dp(25), dp(25)))
+            addView(text(13f, weight = 500).apply { text = p.name; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(-1, -2).apply { leftMargin = dp(9) })
+            // The face sits in the upper part of these portraits.
+            if (p.face != null) ask({ WatchNext.poster(context, p.face, 100, toDraw = true)?.let { b -> Bitmap.createBitmap(b, 0, minOf(b.height / 12, maxOf(0, b.height - b.width)), b.width, minOf(b.width, b.height)) } }) { b -> if (b != null) face.setImageBitmap(b) }
+        }
+        ask({ Films.details(f.id, land) }) { d ->
+            details = d
+            if (d != null) {
+                kinds.show(d.kinds.ifEmpty { listOf(if (f.series) tr("Series") else tr("Film")) })
+                facts.text = listOfNotNull(if (f.series) tr("Series") else null, d.land.takeIf { it.length == 2 }?.let(Where::countryName), f.year.ifEmpty { null }, d.age.ifEmpty { null }, d.length).joinToString("  ·  ")
+                about.text = d.about; about.visibility = if (d.about.isEmpty()) View.GONE else View.VISIBLE
+                if (d.rating > 0) {
+                    rating.text = String.format(Lang.locale, "%.1f", d.rating); rating.setTextColor(if (d.rating >= 7) GREEN else if (d.rating >= 5) YELLOW else tone(255, 120, 110)); votes.text = tr("%s ratings", Films.short(d.votes)); score.visibility = View.VISIBLE
+                }
+                fun title(name: String, gap: Int) = people.addView(text(10.5f, tone(170, 255, 255, 255), 600).apply { text = name.uppercase(Lang.locale); letterSpacing = .06f }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(gap); bottomMargin = dp(6) })
+                val makers = d.makers.take(1)
+                if (makers.isNotEmpty()) { title(if (f.series) tr("Created by") else tr("Director"), 0); makers.forEach { people.addView(person(it), LinearLayout.LayoutParams(-1, dp(25))) } }
+                if (d.cast.isNotEmpty()) { title(tr("Cast"), if (makers.isEmpty()) 0 else 11); d.cast.take(if (makers.isEmpty()) 5 else 3).forEach { people.addView(person(it), LinearLayout.LayoutParams(-1, dp(25)).apply { bottomMargin = dp(6) }) } }
+                if (people.childCount > 0) people.visibility = View.VISIBLE
+                if (d.cast.size > 3) {
+                    more.visibility = View.VISIBLE
+                    more.setOnClickListener { showPanel(tr("Cast"), f.title, listOf(tr("Close") to { closePanel() }), body = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL
+                        d.cast.take(8).forEach { p -> addView(text(14.5f, weight = 500).apply { text = p.name; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }); addView(text(12f, tone(160, 255, 255, 255)).apply { text = p.role; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(-2, -2).apply { bottomMargin = dp(7) }) } }) { more } }
+                }
+                if (d.similar.isNotEmpty()) {
+                    heading.visibility = View.VISIBLE
+                    d.similar.forEach { x ->
+                        val c = newCard(FILM_W, FILM_H, click = { filmTrail.add(f); openFilm(x) }) { v -> scroll.post { if (v.hasFocus()) scroll.smoothScrollTo(0, sheet.height) } } // not when it only passes by
+                        c.view.contentDescription = x.title; c.face.setColor(tone(30, 32, 40)); outline(c, false); c.glow.setColorFilter(Color.rgb(150, 160, 200)); c.logo.setImageBitmap(posters.get(x.id))
+                        c.word.apply { setTextColor(INK); textSize = 14f; maxLines = 4; setPadding(dp(10), 0, dp(10), 0); text = if (posters.get(x.id) != null) "" else x.title }
+                        if (posters.get(x.id) == null) ask({ WatchNext.poster(this, x.poster) }) { b -> if (b != null) { posters.put(x.id, b); c.logo.setImageBitmap(b); c.word.text = "" } }
+                        line.addView(LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false
+                            addView(c.cell, LinearLayout.LayoutParams(-1, dp(FILM_H)))
+                            addView(text(13f, tone(215, 255, 255, 255)).apply { text = x.title; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(12) })
+                        }, LinearLayout.LayoutParams(dp(FILM_W), -2).apply { if (cards.isNotEmpty()) leftMargin = dp(13) })
+                        cards.add(c)
+                    }
+                }
+                wire()
+            }
+            ask({ (d?.backdrop ?: f.poster).let { WatchNext.poster(this, it, 1920) } }) { b -> if (b != null) { picture.setImageBitmap(b); picture.animate().alpha(1f).setDuration(450) } }
+            open--; arrived()
+        }
+        // The search shows small posters; here it is larger.
+        ask({ WatchNext.poster(this, f.poster.replace("/w342/", "/w500/"), 500) }) { b -> if (b != null) poster.setImageBitmap(b) }
+        ask({ offerOf(f.id, land) }) { offer = it; open--; arrived() }
+        ask({ Where.links(f.id) }) { links = it; linksIn = true; if (!shown || (it != Links() && buttons.getChildAt(0)?.hasFocus() == true)) arrived() }
+        main.postDelayed({ if (!linksIn && !isDestroyed) { linksIn = true; arrived() } }, 2500)
+    }
+
+    internal fun filmButton(label: String, small: Boolean = false, go: () -> Unit) = text(if (small) 13f else 14.5f, weight = 500).apply {
+        text = label; layoutParams = LinearLayout.LayoutParams(-2, -2); isFocusable = true; isClickable = true; maxLines = 1; if (small) setPadding(dp(16), 0, dp(16), 0) else setPadding(dp(18), dp(11), dp(18), dp(11))
+        val bg = GradientDrawable().apply { cornerRadius = dp(24).toFloat() }
+        background = bg
+        fun paint(f: Boolean) {
+            bg.glass(f)
+            setTextColor(if (f) tone(16, 17, 22) else INK)
+        }
+        paint(false)
+        setOnClickListener { go() }
+        setOnFocusChangeListener { v, f ->
+            paint(f); v.animate().scaleX(if (f) 1.05f else 1f).scaleY(if (f) 1.05f else 1f).setDuration(140)
+            if (f) (filmPage.getChildAt(3) as? ScrollView)?.smoothScrollTo(0, 0)
+        }
+    }
+
+    /** Back: to the film that led here, if there was one. all: straight to the search. */
+    private fun closeFilm(all: Boolean = false) {
+        if (filmPage.visibility != View.VISIBLE) return
+        if (all) filmTrail.firstOrNull()?.let { filmOpen = it } else filmTrail.removeLastOrNull()?.let { return openFilm(it) }
+        filmTrail.clear(); filmViews.forEach { keyRules.remove(it) }; filmViews = emptyList()
+        val name = filmOpen?.title; filmOpen = null
+        allApps.visibility = View.VISIBLE
+        filmsChanged()
+        val from = allAppCards.firstOrNull { it.view.contentDescription == name }?.view
+        if (from != null) from.requestFocus() else toKeys()
+        filmPage.visibility = View.GONE; filmPage.removeAllViews()
+    }
+
+    /** Set by the search page: shows one's own list again after it may have changed. */
+    private var filmsChanged: () -> Unit = { }
+
+    /** Google's own voice input; it hands back what it understood. */
+    @Suppress("DEPRECATION")
+    private fun listen() = try {
+        startActivityForResult(Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH).setPackage("com.google.android.katniss")
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM), 2)
+    } catch (e: Exception) { say(tr("Voice search not available")) }
+
+    @Deprecated("Fine for a single screen")
+    override fun onActivityResult(code: Int, result: Int, data: Intent?) {
+        val words = data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: return
+        if (code == 2 && result == RESULT_OK && allApps.visibility == View.VISIBLE) searchField?.let { spoken = words; it.setText(words); it.setSelection(it.length()) }
+    }
+}

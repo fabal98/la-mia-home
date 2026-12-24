@@ -1,0 +1,5 @@
+<resources>
+    <string name="admin_text">Laat de timer de tv op stand-by zetten.</string>
+    <string name="auto_home_text">Opent La mia Home in plaats van het startscherm van Google TV. Het ziet alleen wanneer Google TV opent, verder niets.</string>
+    <string name="clock_name">Home-klok</string>
+</resources>

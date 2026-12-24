@@ -1,0 +1,5 @@
+<resources>
+    <string name="admin_text">Permet à la minuterie de mettre la TV en veille.</string>
+    <string name="auto_home_text">Ouvre La mia Home à la place de l’écran d’accueil de Google TV. L’app voit seulement quand Google TV s’ouvre, rien d’autre.</string>
+    <string name="clock_name">Horloge Home</string>
+</resources>
