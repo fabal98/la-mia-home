@@ -51,9 +51,13 @@
   .bar { position: absolute; inset: 0 0 auto; height: 3.1rem; border-radius: 1rem; background: #fff; transition: transform .42s var(--ease); }
   .jumps { margin-top: .7rem; padding-top: 1rem; border-top: 1px solid var(--line); }
   .hint { margin-top: 1rem; padding-left: 1.1rem; font-size: .9375rem; color: #a3a8b7; }
-  .sheet { position: relative; width: min(100%, max(38rem, (100svh - 20.5rem) * 1.7778)); }
+  .sheet { position: relative; width: min(100%, max(38rem, (100svh - 25.5rem) * 1.7778)); }
   .stage { position: relative; aspect-ratio: 16 / 9; overflow: hidden; border-radius: 1.35rem; background: #000; box-shadow: 0 0 0 1px var(--line), 0 2.2rem 5rem rgb(0 0 0 / .5); }
-  .stage img { position: absolute; inset: 0; height: 100%; object-fit: cover; }
+  .stage img, .stage video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  .stage video { opacity: 0; transition: opacity .7s; } .stage video.on { opacity: 1; }
+  .play { position: absolute; z-index: 2; right: 1rem; bottom: 1rem; display: flex; align-items: center; gap: .5rem; min-height: 2.75rem; padding: 0 1.1rem 0 .9rem; border: 1px solid rgb(255 255 255 / .22); border-radius: 99px; background: rgb(16 17 22 / .82); color: #fff; font: 500 .9375rem/1 Outfit, sans-serif; cursor: pointer; }
+  .play:hover { background: #fff; color: var(--dark); } .play[hidden] { display: none; }
+  .play svg { width: 1.1rem; height: 1.1rem; fill: currentColor; }
   /* Particles drift only where the picture has its drawing, never over the writing. */
   .fx { position: absolute; z-index: 1; left: 44%; top: 0; width: 56%; height: 64%; pointer-events: none; opacity: 0; transition: opacity .6s; mask: linear-gradient(90deg, transparent, #000 22%), linear-gradient(#000 78%, transparent); mask-composite: intersect; }
   .fx.snow { left: 0; width: 100%; height: 100%; mask: none; }
@@ -66,7 +70,7 @@
   @keyframes dawn { from { opacity: .15; } }
   .stage img.new { animation: arrive .55s var(--ease); }
   @keyframes arrive { from { opacity: 0; transform: scale(1.025); filter: blur(6px); } }
-  .words { margin-top: 1.35rem; min-height: 4.7em; max-width: 34rem; padding-right: 1rem; color: #d6d9e2; }
+  .words { position: relative; margin-top: 1.35rem; min-height: 4.7em; max-width: 34rem; padding-right: 1rem; color: #d6d9e2; }
   .js .words { width: calc(100% - 15rem); }
   .panel + .panel { margin-top: 3rem; }
   .js .panel { margin: 0; } .js .panel[hidden] { display: none; }
@@ -127,6 +131,7 @@
     .item { width: auto; flex: none; gap: .6rem; margin: 0; min-height: 2.9rem; }
     .bar { display: none; } .item[aria-selected="true"] { background: #fff; }
     .stage { border-radius: 1rem; }
+    .play { right: .5rem; bottom: .5rem; width: 2.75rem; padding: 0; justify-content: center; } .play span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
     .words, .js .words { width: auto; min-height: 0; padding: 0; margin-top: 1.1rem; }
     .js .sheet { container-type: normal; display: flex; flex-direction: column; }
     .js .go { position: static; align-self: flex-start; margin-top: 1.2rem; }
@@ -142,7 +147,7 @@
 </style>
 </head>
 <body>
-<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-home" viewBox="0 0 24 24"><path d="M4,11L12,4L20,11M6,9.5V20H18V9.5M10,20V14H14V20" stroke-width="1.8"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><path d="M10.5,4A6.5,6.5 0,1 1,10.5 17A6.5,6.5 0,1 1,10.5 4M15.5,15.5L20,20" stroke-width="1.8"/></symbol><symbol id="i-gamepad" viewBox="0 0 24 24"><path d="M7,7H17A5,5 0,0 1,22 12V15A2.5,2.5 0,0 1,17.5 16.5L16,14.5H8L6.5,16.5A2.5,2.5 0,0 1,2 15V12A5,5 0,0 1,7 7M8,9.5V12.5M6.5,11H9.5M15.5,11H16.5" stroke-width="1.8"/></symbol><symbol id="i-ball" viewBox="0 0 24 24"><path d="M3.8,12a8.2,8.2 0,1 0,16.4 0a8.2,8.2 0,1 0,-16.4 0M12,8.6l3.3,2.4l-1.3,3.9h-4l-1.3,-3.9zM12,8.6V4M15.3,11l4.4,-1.4M14,14.9l2.7,3.7M10,14.9l-2.7,3.7M8.7,11l-4.4,-1.4" stroke-width="1.7"/></symbol><symbol id="i-landscape" viewBox="0 0 24 24"><path d="M3,18.5l6,-9l4,5.6l2.4,-3.2L21,18.5zM16.4,6.8a1.6,1.6 0,1 0,3.2 0a1.6,1.6 0,1 0,-3.2 0" stroke-width="1.7"/></symbol><symbol id="i-apps" viewBox="0 0 24 24"><path d="M4,4H10V10H4ZM14,4H20V10H14ZM4,14H10V20H4ZM14,14H20V20H14Z" stroke-width="1.8"/></symbol><symbol id="i-tv" viewBox="0 0 24 24"><path d="M5,5h14a2,2 0,0 1,2 2v8a2,2 0,0 1,-2 2H5a2,2 0,0 1,-2 -2V7a2,2 0,0 1,2 -2zM8.5,20h7" stroke-width="1.7"/></symbol><symbol id="i-input" viewBox="0 0 24 24"><path d="M13,4H20V20H13M4,12H15M11,8L15,12L11,16" stroke-width="1.8"/></symbol><symbol id="i-settings" viewBox="0 0 24 24"><path d="M4,7H13M17,7H20M4,17H7M11,17H20M15,5A2,2 0,1 1,15 9A2,2 0,1 1,15 5M9,15A2,2 0,1 1,9 19A2,2 0,1 1,9 15" stroke-width="1.8"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12,2 L20,5 V11 C20,16.2 16.7,20.4 12,22 C7.3,20.4 4,16.2 4,11 V5 Z M12,7.6 A2.3,2.3 0 0 0 10.9,11.92 L10.3,15.8 H13.7 L13.1,11.92 A2.3,2.3 0 0 0 12,7.6 Z" stroke="none" fill="currentColor" fill-rule="evenodd"/></symbol><symbol id="i-timer" viewBox="0 0 24 24"><path d="M20,14.2A8.2,8.2 0,1 1,9.8 4a6.6,6.6 0,0 0,10.2 10.2zM15.5,4h4.5l-4.5,5h4.5" stroke-width="1.7"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><path d="M12,3.2a2.8,2.8 0,0 1,2.8 2.8v5.4a2.8,2.8 0,0 1,-5.6 0V6A2.8,2.8 0,0 1,12 3.2zM6,11.2a6,6 0,0 0,12 0M12,17.4V20.8M9,20.8h6" stroke-width="1.7"/></symbol></svg>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-home" viewBox="0 0 24 24"><path d="M4,11L12,4L20,11M6,9.5V20H18V9.5M10,20V14H14V20" stroke-width="1.8"/></symbol><symbol id="i-search" viewBox="0 0 24 24"><path d="M10.5,4A6.5,6.5 0,1 1,10.5 17A6.5,6.5 0,1 1,10.5 4M15.5,15.5L20,20" stroke-width="1.8"/></symbol><symbol id="i-gamepad" viewBox="0 0 24 24"><path d="M7,7H17A5,5 0,0 1,22 12V15A2.5,2.5 0,0 1,17.5 16.5L16,14.5H8L6.5,16.5A2.5,2.5 0,0 1,2 15V12A5,5 0,0 1,7 7M8,9.5V12.5M6.5,11H9.5M15.5,11H16.5" stroke-width="1.8"/></symbol><symbol id="i-ball" viewBox="0 0 24 24"><path d="M3.8,12a8.2,8.2 0,1 0,16.4 0a8.2,8.2 0,1 0,-16.4 0M12,8.6l3.3,2.4l-1.3,3.9h-4l-1.3,-3.9zM12,8.6V4M15.3,11l4.4,-1.4M14,14.9l2.7,3.7M10,14.9l-2.7,3.7M8.7,11l-4.4,-1.4" stroke-width="1.7"/></symbol><symbol id="i-photo" viewBox="0 0 24 24"><path d="M5,4.5h14a1.5,1.5 0,0 1,1.5 1.5v12a1.5,1.5 0,0 1,-1.5 1.5h-14a1.5,1.5 0,0 1,-1.5 -1.5v-12a1.5,1.5 0,0 1,1.5 -1.5zM3.8,16.5l4.7,-4.8l4,4l2.5,-2.5l5.2,4.5M15.5,8.6h.01" stroke-width="1.7"/></symbol><symbol id="i-landscape" viewBox="0 0 24 24"><path d="M3,18.5l6,-9l4,5.6l2.4,-3.2L21,18.5zM16.4,6.8a1.6,1.6 0,1 0,3.2 0a1.6,1.6 0,1 0,-3.2 0" stroke-width="1.7"/></symbol><symbol id="i-apps" viewBox="0 0 24 24"><path d="M4,4H10V10H4ZM14,4H20V10H14ZM4,14H10V20H4ZM14,14H20V20H14Z" stroke-width="1.8"/></symbol><symbol id="i-tv" viewBox="0 0 24 24"><path d="M5,5h14a2,2 0,0 1,2 2v8a2,2 0,0 1,-2 2H5a2,2 0,0 1,-2 -2V7a2,2 0,0 1,2 -2zM8.5,20h7" stroke-width="1.7"/></symbol><symbol id="i-input" viewBox="0 0 24 24"><path d="M13,4H20V20H13M4,12H15M11,8L15,12L11,16" stroke-width="1.8"/></symbol><symbol id="i-settings" viewBox="0 0 24 24"><path d="M4,7H13M17,7H20M4,17H7M11,17H20M15,5A2,2 0,1 1,15 9A2,2 0,1 1,15 5M9,15A2,2 0,1 1,9 19A2,2 0,1 1,9 15" stroke-width="1.8"/></symbol><symbol id="i-shield" viewBox="0 0 24 24"><path d="M12,2 L20,5 V11 C20,16.2 16.7,20.4 12,22 C7.3,20.4 4,16.2 4,11 V5 Z M12,7.6 A2.3,2.3 0 0 0 10.9,11.92 L10.3,15.8 H13.7 L13.1,11.92 A2.3,2.3 0 0 0 12,7.6 Z" stroke="none" fill="currentColor" fill-rule="evenodd"/></symbol><symbol id="i-timer" viewBox="0 0 24 24"><path d="M20,14.2A8.2,8.2 0,1 1,9.8 4a6.6,6.6 0,0 0,10.2 10.2zM15.5,4h4.5l-4.5,5h4.5" stroke-width="1.7"/></symbol><symbol id="i-mic" viewBox="0 0 24 24"><path d="M12,3.2a2.8,2.8 0,0 1,2.8 2.8v5.4a2.8,2.8 0,0 1,-5.6 0V6A2.8,2.8 0,0 1,12 3.2zM6,11.2a6,6 0,0 0,12 0M12,17.4V20.8M9,20.8h6" stroke-width="1.7"/></symbol></svg>
 <a class="skip" href="#main">Skip to content</a>
 <div class="glow" aria-hidden="true"></div>
 <canvas class="sky" aria-hidden="true"></canvas>
@@ -159,6 +164,7 @@
       <div class="menu">
         <div class="tabs">
         <a class="item" id="tab-home" href="#p-home"><svg class="i" aria-hidden="true"><use href="#i-home"/></svg><span>Home screen</span></a>
+        <a class="item" id="tab-style" href="#p-style"><svg class="i" aria-hidden="true"><use href="#i-photo"/></svg><span>App pictures</span></a>
         <a class="item" id="tab-watching" href="#p-watching"><svg class="i" aria-hidden="true"><use href="#i-search"/></svg><span>Films and series</span></a>
         <a class="item" id="tab-consoles" href="#p-consoles"><svg class="i" aria-hidden="true"><use href="#i-gamepad"/></svg><span>Consoles</span></a>
         <a class="item" id="tab-match" href="#p-match"><svg class="i" aria-hidden="true"><use href="#i-ball"/></svg><span>Your sport</span></a>
@@ -173,8 +179,13 @@
       <div class="sheet">
         <section class="panel" id="p-home" aria-labelledby="tab-home" data-glow="#1f55d8">
           <div class="stage"><img src="images/home.webp" srcset="images/medium/home.webp 1000w, images/home.webp 1920w" sizes="(max-width: 860px) 100vw, 62rem" width="1920" height="1080" alt="A PlayStation 5 is switched on and stands first in the row of apps" fetchpriority="high"></div>
-          <p class="words">Your apps, your consoles and what you were watching. No ads, nothing else. Every app brings its own picture.</p>
+          <p class="words">Your apps, your consoles and what you were watching. No ads, nothing else.</p>
           <div class="tiles" role="group" aria-label="Pictures of Home screen"><button type="button" class="tile" data-src="images/home.webp" data-alt="A PlayStation 5 is switched on and stands first in the row of apps" data-glow="#1f55d8" data-fx="bubbles" aria-pressed="true"><img src="images/small/home.webp" width="320" height="180" alt="" loading="lazy"><span>PlayStation 5</span></button><button type="button" class="tile" data-src="images/home-app.webp" data-alt="Netflix selected, with film reels in red light" data-glow="#a3161f" data-fx="bubbles" aria-pressed="false"><img src="images/small/home-app.webp" width="320" height="180" alt="" loading="lazy"><span>Netflix</span></button><button type="button" class="tile" data-src="images/app-crunchyroll.webp" data-alt="Crunchyroll selected, with a red torii gate in front of a large sun" data-glow="#b4510f" data-fx="petals" aria-pressed="false"><img src="images/small/app-crunchyroll.webp" width="320" height="180" alt="" loading="lazy"><span>Crunchyroll</span></button><button type="button" class="tile" data-src="images/app-dazn.webp" data-alt="DAZN selected, with a football above a green field" data-glow="#55691a" data-fx="" aria-pressed="false"><img src="images/small/app-dazn.webp" width="320" height="180" alt="" loading="lazy"><span>DAZN</span></button><button type="button" class="tile" data-src="images/app-spotify.webp" data-alt="Spotify selected, with a green equalizer" data-glow="#0f7a44" data-fx="" aria-pressed="false"><img src="images/small/app-spotify.webp" width="320" height="180" alt="" loading="lazy"><span>Spotify</span></button></div>
+        </section>
+        <section class="panel" id="p-style" aria-labelledby="tab-style" data-glow="#33405c">
+          <div class="stage"><img src="images/style-wall.webp" srcset="images/medium/style-wall.webp 1000w, images/style-wall.webp 1920w" sizes="(max-width: 860px) 100vw, 62rem" width="1920" height="1080" alt="Netflix selected, with a slanted wall of film posters behind it" loading="lazy"></div>
+          <p class="words">Choose what lies behind your apps: a wall of what is inside them, soft light, their logo or a drawing. It moves gently if you like. Film posters need a free TMDB key.</p>
+          <div class="tiles" role="group" aria-label="Pictures of App pictures"><button type="button" class="tile" data-src="images/style-wall.webp" data-alt="Netflix selected, with a slanted wall of film posters behind it" data-glow="#33405c" data-fx="" data-clip="clips/style-wall.mp4" aria-pressed="true"><img src="images/small/style-wall.webp" width="320" height="180" alt="" loading="lazy"><span>Picture wall</span></button><button type="button" class="tile" data-src="images/style-light.webp" data-alt="Netflix selected, in front of soft red and violet light" data-glow="#8f1c2c" data-fx="" data-clip="clips/style-light.mp4" aria-pressed="false"><img src="images/small/style-light.webp" width="320" height="180" alt="" loading="lazy"><span>Soft light</span></button><button type="button" class="tile" data-src="images/style-logo.webp" data-alt="Netflix selected, with its logo glowing large in the dark" data-glow="#7d1019" data-fx="" data-clip="clips/style-logo.mp4" aria-pressed="false"><img src="images/small/style-logo.webp" width="320" height="180" alt="" loading="lazy"><span>Large logo</span></button><button type="button" class="tile" data-src="images/home-app.webp" data-alt="Netflix selected, with film reels in red light" data-glow="#a3161f" data-fx="bubbles" aria-pressed="false"><img src="images/small/home-app.webp" width="320" height="180" alt="" loading="lazy"><span>Drawing</span></button></div>
         </section>
         <section class="panel" id="p-watching" aria-labelledby="tab-watching" data-glow="#8a4a22">
           <div class="stage"><img src="images/continue-watching.webp" srcset="images/medium/continue-watching.webp 1000w, images/continue-watching.webp 1920w" sizes="(max-width: 860px) 100vw, 62rem" width="1920" height="1080" alt="Continue watching, with the film Sintel selected" loading="lazy"></div>
@@ -193,8 +204,8 @@
         </section>
         <section class="panel" id="p-screensaver" aria-labelledby="tab-screensaver" data-glow="#7a4a86">
           <div class="stage"><img src="images/screensaver.webp" srcset="images/medium/screensaver.webp 1000w, images/screensaver.webp 1920w" sizes="(max-width: 860px) 100vw, 62rem" width="1920" height="1080" alt="Clock over mountains and a lake at dusk with a five day forecast" loading="lazy"></div>
-          <p class="words">Painted landscapes follow the real weather, the sun and the moon where you live. When it snows outside, it snows here.</p>
-          <div class="tiles" role="group" aria-label="Pictures of Screensaver"><button type="button" class="tile" data-src="images/screensaver.webp" data-alt="Clock over mountains and a lake at dusk with a five day forecast" data-glow="#7a4a86" data-fx="" aria-pressed="true"><img src="images/small/screensaver.webp" width="320" height="180" alt="" loading="lazy"><span>Dusk</span></button><button type="button" class="tile" data-src="images/screensaver-north.webp" data-alt="Northern lights over snowy mountains" data-glow="#1c5f8c" data-fx="" aria-pressed="false"><img src="images/small/screensaver-north.webp" width="320" height="180" alt="" loading="lazy"><span>Northern lights</span></button><button type="button" class="tile" data-src="images/screensaver-snow.webp" data-alt="A forest while it snows" data-glow="#436274" data-fx="snow" aria-pressed="false"><img src="images/small/screensaver-snow.webp" width="320" height="180" alt="" loading="lazy"><span>Snow</span></button><button type="button" class="tile" data-src="images/screensaver-sea.webp" data-alt="A lighthouse by the sea at sunset" data-glow="#9a4a5c" data-fx="" aria-pressed="false"><img src="images/small/screensaver-sea.webp" width="320" height="180" alt="" loading="lazy"><span>By the sea</span></button></div>
+          <p class="words">Landscapes follow the real weather, the sun and the moon where you live. Or let pictures, films or light drift past, and see the score on a match day. The 2–1 here is an example.</p>
+          <div class="tiles" role="group" aria-label="Pictures of Screensaver"><button type="button" class="tile" data-src="images/screensaver.webp" data-alt="Clock over mountains and a lake at dusk with a five day forecast" data-glow="#7a4a86" data-fx="" aria-pressed="true"><img src="images/small/screensaver.webp" width="320" height="180" alt="" loading="lazy"><span>Landscape</span></button><button type="button" class="tile" data-src="images/saver-wall.webp" data-alt="Large clock over a slanted wall of film posters" data-glow="#2f4a5c" data-fx="" data-clip="clips/saver-wall.mp4" aria-pressed="false"><img src="images/small/saver-wall.webp" width="320" height="180" alt="" loading="lazy"><span>Picture wall</span></button><button type="button" class="tile" data-src="images/saver-film.webp" data-alt="The film Sintel fills the screen, with its name, its year and a clock" data-glow="#7a3f1f" data-fx="" aria-pressed="false"><img src="images/small/saver-film.webp" width="320" height="180" alt="" loading="lazy"><span>A film</span></button><button type="button" class="tile" data-src="images/saver-lights.webp" data-alt="Green and violet light behind a large clock" data-glow="#17604a" data-fx="" aria-pressed="false"><img src="images/small/saver-lights.webp" width="320" height="180" alt="" loading="lazy"><span>Northern lights</span></button><button type="button" class="tile" data-src="images/saver-match.webp" data-alt="Bologna 2, Juventus 1 in the colours of the two clubs, with a clock" data-glow="#7a2030" data-fx="" aria-pressed="false"><img src="images/small/saver-match.webp" width="320" height="180" alt="" loading="lazy"><span>Match day</span></button><button type="button" class="tile" data-src="images/screensaver-snow.webp" data-alt="A forest while it snows" data-glow="#436274" data-fx="snow" aria-pressed="false"><img src="images/small/screensaver-snow.webp" width="320" height="180" alt="" loading="lazy"><span>Snow</span></button></div>
         </section>
         <a class="pill main go" href="#ai">Install with AI help</a>
       </div>
@@ -213,7 +224,7 @@
     </section>
 
     <section class="part" id="ai">
-      <div class="side"><h2>Install with AI help</h2><p>You do not have to be a programmer. You need a computer in the same network as the TV, and an AI assistant that can run commands on that computer, such as Claude Code, Codex, Cursor or Gemini CLI. A chat in the browser is not enough.</p><ol><li>Copy the text.</li><li>Paste it into the assistant.</li><li>Follow along. It asks before it changes a setting on your TV.</li></ol></div>
+      <div class="side"><h2>Install with AI help</h2><p>You do not have to be a programmer. You need a computer in the same network as the TV, and an AI assistant that can run commands on that computer, such as Claude Code, Codex, Cursor or Gemini CLI. A chat in the browser is not enough. There is no ready-made app yet, so the assistant builds it from the code.</p><ol><li>Copy the text.</li><li>Paste it into the assistant.</li><li>Follow along. It asks before it changes a setting on your TV.</li></ol></div>
       <div class="prompts"><div class="prompt"><h3>Put La mia Home on my TV</h3><p>Clone https://github.com/fabal98/la-mia-home and read AGENTS.md and .claude/skills/install-on-tv/SKILL.md. Then install the app on my TV with me, step by step. I am not a programmer. Ask before you change anything on the TV besides installing the app.</p><button type="button" class="pill copy main">Copy the install text</button></div><div class="prompt"><h3>Build my own home screen from it</h3><p>Clone https://github.com/fabal98/la-mia-home and read AGENTS.md and .claude/skills/make-your-own/SKILL.md. I want my own TV home screen, with this one as an example. Ask me what I like, and show me a picture before you build anything.</p><button type="button" class="pill copy">Copy the build text</button></div></div>
     </section>
 
@@ -240,7 +251,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk</code></pre>
     </section>
   </main>
   <footer>
-    <p>MIT licence. The films shown are open films by Blender Studio (CC BY). In “before and after”, the account letter and the last watched title are hidden.</p>
+    <p>MIT licence. The films shown are open films by Blender Studio (CC BY); the scores and the games on the news page are invented. In “before and after”, the account letter and the last watched title are hidden.</p>
     <p>This product uses the TMDB API but is not endorsed or certified by TMDB. App, console and club names and logos are trademarks of their owners, who have no connection with this project.</p>
   </footer>
 </div>
@@ -307,6 +318,27 @@ adb install -r app/build/outputs/apk/release/app-release.apk</code></pre>
   const air = (n, kind) => { airs.forEach((a, i) => a(i === n ? kind : '')); sky(kind === 'snow' ? kind : ''); };
   const light = c => glow.style.setProperty('--glow', c);
 
+  // Some pictures move, as they do on the TV. A clip is loaded once its picture is open, plays once and rests on its last frame.
+  const clips = panels.map(p => {
+    const stage = $('.stage', p)[0], b = document.createElement('button');
+    b.type = 'button'; b.className = 'play'; b.hidden = true; stage.append(b);
+    let film = null;
+    const say = on => { b.innerHTML = on ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg><span>Pause</span>' : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"/></svg><span>Play</span>'; };
+    const play = () => film.play().catch(() => say(false));
+    b.addEventListener('click', () => film.paused ? play() : film.pause());
+    return url => {
+      if (film) { const old = film; film = null; old.pause(); old.classList.remove('on'); setTimeout(() => { old.removeAttribute('src'); old.remove(); }, 700); }
+      b.hidden = !url; if (!url) return;
+      const v = film = document.createElement('video');
+      v.muted = true; v.playsInline = true; v.preload = 'none'; v.setAttribute('aria-hidden', 'true'); v.src = url;
+      v.onplay = () => say(true); v.onpause = () => say(false); v.onplaying = () => v.classList.add('on');
+      v.onerror = () => { if (v === film) b.hidden = true; };
+      say(false); b.before(v);
+      if (!still.matches && !navigator.connection?.saveData) play();
+    };
+  });
+  const clip = (n, url) => clips.forEach((c, i) => c(i === n ? url : ''));
+
   // The menu becomes tabs. Without this script every picture simply stands below the other.
   const bar = document.createElement('div');
   bar.className = 'bar'; list.prepend(bar);
@@ -318,7 +350,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk</code></pre>
     panels.forEach((p, i) => p.hidden = i !== n);
     bar.style.transform = `translateY(${tabs[n].offsetTop}px)`;
     light(($('.tile[aria-pressed="true"]', panels[n])[0] || panels[n]).dataset.glow);
-    air(n, $('.tile[aria-pressed="true"]', panels[n])[0].dataset.fx);
+    const now = $('.tile[aria-pressed="true"]', panels[n])[0]; air(n, now.dataset.fx); clip(n, now.dataset.clip);
     if (focus) {
       tabs[n].focus({ preventScroll: true });
       const picture = $('.stage img', panels[n]).pop();
@@ -346,7 +378,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk</code></pre>
     async function show(k) {
       const mine = ++last, t = tiles[k], picture = new Image(1920, 1080);
       tiles.forEach(o => o.setAttribute('aria-pressed', o === t));
-      light(t.dataset.glow); air(n, t.dataset.fx);
+      light(t.dataset.glow); air(n, t.dataset.fx); clip(n, '');
       picture.sizes = '(max-width: 860px) 100vw, 62rem';
       picture.srcset = `${t.dataset.src.replace('images/', 'images/medium/')} 1000w, ${t.dataset.src} 1920w`;
       picture.src = t.dataset.src; picture.alt = t.dataset.alt; picture.className = 'new';
@@ -354,6 +386,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk</code></pre>
       if (mine !== last) return;
       const old = $('img', stage); old.at(-1).after(picture);
       setTimeout(() => old.forEach(o => o.remove()), 600);
+      clip(n, t.dataset.clip);
     }
     tiles.forEach((t, k) => {
       t.style.setProperty('--tint', t.dataset.glow);

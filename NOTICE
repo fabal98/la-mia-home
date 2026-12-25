@@ -37,6 +37,10 @@ Data at run time
 - Sport: ESPN. News of the consoles: PlayStation.Blog. Release dates of games:
   Wikidata (CC0) and Nintendo of Europe. Towns: GeoNames, through Open-Meteo.
 - Weather: Open-Meteo.com (CC BY 4.0).
+- Walls of pictures: posters from TMDB, preview pictures of trailers from YouTube,
+  album covers from Apple's public music charts, games from PlayStation.Blog and
+  Nintendo of Europe, club badges from ESPN. They are loaded by each TV and are
+  not part of this repository. The flags are drawn by the app.
 
 Computed pictures (tools/pictures, app/src/main/assets/landscapes and
 app/src/main/res/drawable-nodpi/scene_*)
@@ -45,9 +49,11 @@ app/src/main/res/drawable-nodpi/scene_*)
   curve fitted by Krzysztof Narkowicz.
 
 Pictures in docs/images
-- They show stills and posters of the open films Sintel, Big Buck Bunny, Tears
-  of Steel, Cosmos Laundromat and Sprite Fright, (c) Blender Foundation /
-  Blender Studio, blender.org, licensed under Creative Commons Attribution.
+- They, and the clips in docs/clips, show stills and posters of the open films
+  Elephants Dream, Big Buck Bunny, Sintel, Tears of Steel, Caminandes 1 to 3,
+  Cosmos Laundromat, Glass Half, Agent 327, Spring, Coffee Run, Sprite Fright,
+  Charge, Wing It! and Project Gold, (c) Blender Foundation / Blender Studio,
+  blender.org, licensed under Creative Commons Attribution.
 - The pictures of "Continue watching" also show stills and posters of current
   films and series. They belong to their owners and only show how the page looks.
 - The games and news on the page of a console are invented, with pictures made

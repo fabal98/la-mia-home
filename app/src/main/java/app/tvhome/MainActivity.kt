@@ -116,6 +116,7 @@ class MainActivity : Activity() {
     private lateinit var moreButton: TextView
     private lateinit var heroBack: ImageView
     private lateinit var drift: Drift
+    private lateinit var motion: Motion
     private lateinit var heroFront: ImageView
     private lateinit var title: TextView
     private lateinit var subtitle: Chips
@@ -170,7 +171,7 @@ class MainActivity : Activity() {
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
         current = java.lang.ref.WeakReference(this)
-        Artwork.resources = resources; Artwork.solid = getSharedPreferences("home", MODE_PRIVATE).getBoolean("solid", false)
+        Artwork.resources = resources; Artwork.pictures = Pictures.read(getSharedPreferences("home", MODE_PRIVATE))
         Lang.load(this); Look.load(this); Clock.load(this); Weather.loadUnit(this); Where.load(this)
         // Used before there was a setup: nothing to ask, and the keyboard stays the one of then.
         if (!prefs.contains("setup") && prefs.contains("asked")) prefs.edit().putBoolean("setup", true).apply { if (!prefs.contains("keyboard")) putString("keyboard", Keys.Layout.SWISS.name) }.apply()
@@ -199,16 +200,17 @@ class MainActivity : Activity() {
         root.addView(cheer, FrameLayout.LayoutParams(-2, dp(60), Gravity.TOP or Gravity.CENTER_HORIZONTAL).apply { topMargin = dp(26) })
         setContentView(root)
         window.setBackgroundDrawable(null) // the page covers it anyway
-        if (demo == null) prefs.edit().remove("demo_sun").apply() else {
+        if (demo == null) prefs.edit().remove("demo_sun").remove("demo_match").apply() else {
             demoHour = intent.getIntExtra("demo_hour", -1)
             prefs.edit().apply { // light and place of the screensaver
+                putString("demo_match", intent.getStringExtra("demo_match"))
                 if (intent.hasExtra("demo_sun")) putFloat("demo_sun", intent.getFloatExtra("demo_sun", 0f)).putInt("demo_place", intent.getIntExtra("demo_place", 0)).putInt("demo_code", intent.getIntExtra("demo_code", 0)).putInt("demo_cover", intent.getIntExtra("demo_cover", 0)) else remove("demo_sun")
-                listOf("saver", "saver_theme", "saver_clock").forEach { k -> intent.getStringExtra("demo_$k")?.let { putString(k, it) } }
+                listOf("saver", "saver_theme", "saver_clock", "saver_walls").forEach { k -> intent.getStringExtra("demo_$k")?.let { putString(k, it) } }
             }.apply()
         }
         select(0, animate = false)
         cards[0].view.requestFocus()
-        (tiles + CONSOLES).distinct().forEach(::paintArt)
+        (tiles + CONSOLES).distinct().forEach(::paintArt); loadWalls()
         reopenSettings.let { at -> if (at >= 0) { reopenSettings = -1; main.post { if (!isDestroyed) openSettings(at) } } }
         if (first || reopenSetup >= 0) { setup.start(maxOf(0, reopenSetup)); reopenSetup = -1 }
         if (Build.VERSION.SDK_INT >= 33) {
@@ -314,6 +316,7 @@ class MainActivity : Activity() {
     /** Called every minute while the page is open, so nothing on it grows old. */
     private fun refreshOld() {
         val now = SystemClock.elapsedRealtime()
+        if (now - wallsAsked > 10 * 60_000) loadWalls()
         if (matchesAsked > 0 && now - matchesAsked > (if (matches.any { closeBy(it) }) 3 else 30) * 60_000) refreshMatches()
         if ((weather == null || now - weatherAt > 30 * 60_000) && (weatherAsked == 0L || now - weatherAsked > 5 * 60_000) && !worker.isShutdown) {
             weatherAsked = now
@@ -331,6 +334,7 @@ class MainActivity : Activity() {
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level == TRIM_MEMORY_RUNNING_CRITICAL || level >= TRIM_MEMORY_BACKGROUND) { posters.evictAll(); scenes.evictAll(); sharpArt.evictAll(); pages.forget() }
+        if (!front) motion.leave()
     }
 
     @Deprecated("Used before Android 13")
@@ -413,6 +417,7 @@ class MainActivity : Activity() {
         page.addView(heroFront, FrameLayout.LayoutParams(-1, -1))
         drift = Drift(this, listOf(heroBack, heroFront))
         page.addView(drift, FrameLayout.LayoutParams(-1, -1))
+        motion = Motion(this, heroFront); page.addView(motion, FrameLayout.LayoutParams(-1, -1))
         fun shade(o: GradientDrawable.Orientation, vararg alphas: Int) = View(this).apply { background = GradientDrawable(o, alphas.map { tone(it, 7, 8, 11) }.toIntArray()) }
         liveShade = FrameLayout(this).apply {
             visibility = View.GONE
@@ -675,12 +680,44 @@ class MainActivity : Activity() {
         val at = selected
         tiles.clear(); tiles.addAll(activeConsoles().map { it.first } + orderedApps())
         fillRow()
-        tiles.forEach(::paintArt)
+        tiles.forEach(::paintArt); loadWalls()
         select(tiles.indexOf(current).let { if (it >= 0) it else at.coerceIn(0, tiles.lastIndex) }, animate = false)
         showTile(selected)
     }
 
-    private fun drawing(tile: Tile, k: Float = 1f) = if (tile.scene == Scene.OWN) try { Artwork.app(tile.accent, packageManager.getApplicationIcon(tile.packages.first()), k) } catch (e: Exception) { Artwork.draw(tile, k) } else Artwork.draw(tile, k)
+    private fun drawing(tile: Tile, k: Float = 1f): Bitmap = when (Artwork.pictures) {
+        Pictures.LIGHT -> Artwork.light(tile.accent, k)
+        Pictures.LOGO -> markOf(tile)?.let { Artwork.logo(tile.accent, it, k) } ?: Artwork.light(tile.accent, k)
+        Pictures.FILMS -> Wall.of(tile)?.let { Walls.read(this, it, country()) }?.let { Artwork.wall(it, k) } ?: Artwork.light(tile.accent, k)
+        else -> drawn(tile, k)
+    }
+
+    /** The logo of an app, else its icon in the largest size it has. Null when it is not on this TV. */
+    private fun markOf(t: Tile): Bitmap? = try {
+        val id = resources.getIdentifier(t.logo.ifEmpty { "none" }, "drawable", packageName)
+        if (id != 0) Dark.recolour(BitmapFactory.decodeResource(resources, id, BitmapFactory.Options().apply { inScaled = false }), if (Look.light) Dark::ink else Dark::lettering)
+        else t.packages.firstNotNullOfOrNull { p -> try { packageManager.getApplicationInfo(p, 0) } catch (e: Exception) { null } }?.let { app ->
+            val icon = packageManager.getResourcesForApplication(app).getDrawableForDensity(app.icon, 640, null) ?: packageManager.getApplicationIcon(app)
+            val side = icon.intrinsicWidth.coerceIn(160, 640)
+            Dark.trimmed(Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888).also { icon.setBounds(0, 0, side, side); icon.draw(android.graphics.Canvas(it)) })
+        }
+    } catch (e: Exception) { null }
+
+    private var wallsAsked = 0L
+    private val wallsBusy = HashSet<Wall>()
+    /** Makes the walls that are missing or old. They take the place of the light when they are ready. */
+    private fun loadWalls() {
+        if (Artwork.pictures != Pictures.FILMS || lookups.isShutdown) return
+        wallsAsked = SystemClock.elapsedRealtime(); val land = country(); val games = matches
+        // The flags need no internet, then the one that is looked at. Those of matches wait until the matches are known.
+        val all = tiles.withIndex().sortedBy { it.index != selected }.mapNotNull { (_, t) -> Wall.of(t)?.let { t to it } }.filter { (_, w) -> (Where.hasKey || !w.needsKey) && (w != Wall.BADGES || matchesKnown) && wallsBusy.add(w) }.sortedBy { it.second != Wall.FLAGS }
+        if (all.isNotEmpty()) lookups.execute { for ((t, w) in all) {
+            val new = !isDestroyed && !Walls.fresh(this, w, land) && Walls.make(this, w, land, games)
+            main.post { wallsBusy -= w; if (new && !isDestroyed) paintArt(t, again = true) }
+        } }
+    }
+
+    private fun drawn(tile: Tile, k: Float) = if (tile.scene == Scene.OWN) try { Artwork.app(tile.accent, packageManager.getApplicationIcon(tile.packages.first()), k) } catch (e: Exception) { Artwork.draw(tile, k) } else Artwork.draw(tile, k)
 
     /** The last few backgrounds at the full size of the page. All of them would take too much of the TV's memory. */
     private val sharpArt = android.util.LruCache<String, Bitmap>(4)
@@ -696,7 +733,7 @@ class MainActivity : Activity() {
         sharpening = true
         quiet.execute {
             val big = if (match != null) gamePicture(match, Artwork.SHARP) else drawing(tile, Artwork.SHARP)
-            val fine = Artwork.backdrop(big, photo = match != null && Look.light, sharp = Artwork.SHARP, turn = match == null && !Artwork.hasLight(tile)); big.recycle()
+            val fine = Artwork.backdrop(big, photo = match != null && Look.light, sharp = Artwork.SHARP, turn = match == null && !Artwork.hasLight(tile), corner = match != null || !Artwork.ownCorner); big.recycle()
             main.post {
                 sharpening = false
                 if (!isDestroyed && art[name] === rough) { sharpArt.put(name, fine); if (shownPicture() === rough) heroFront.setImageBitmap(fine) }
@@ -708,25 +745,70 @@ class MainActivity : Activity() {
     /** Moves the background when that is wanted. Behind other pages it stands still by itself, as nothing is drawn there. */
     private fun planDrift() {
         drift.accent = if (watching >= 0 || showsGame()) null else tiles.getOrNull(selected)?.accent
-        drift.running = front && !liveSeen && prefs.getBoolean("animated", false)
+        val wanted = !liveSeen && prefs.getBoolean("animated", false)
+        // The three quiet styles have a movement of their own.
+        val own = Artwork.ownCorner && watching < 0 && !showsGame()
+        drift.running = front && wanted && !own
+        main.removeCallbacks(raise)
+        if (!wanted || !own) motion.leave(500)
+        else if (motion.key == sceneKey()) motion.running = front
+        else if (front) main.postDelayed(raise, 900)
     }
+    private fun sceneKey() = tiles.getOrNull(selected)?.let { "${it.name} ${Artwork.pictures}" }
+
+    /** Once somebody has stayed on an app for a moment, its picture begins to move. */
+    private val raise: Runnable = Runnable {
+        val tile = tiles.getOrNull(selected); val key = sceneKey(); val under = shownPicture()
+        if (tile == null || isDestroyed || quiet.isShutdown) return@Runnable
+        quiet.execute {
+            val scene = try { sceneOf(tile) } catch (e: Exception) { null } ?: return@execute
+            main.post {
+                val fits = !isDestroyed && front && !liveSeen && watching < 0 && !showsGame() && key == sceneKey() && motion.key != key && prefs.getBoolean("animated", false) && (shownPicture() === under || shownPicture() === sharpArt.get(tile.name))
+                if (fits) { motion.enter(scene, key!!); motion.filter(heroFront.colorFilter) } else scene.free()
+            }
+        }
+    }
+    private fun sceneOf(tile: Tile): Moving {
+        val style = Artwork.pictures; fun shade(s: Pictures) = Artwork.shade(s)
+        if (style == Pictures.LOGO) markOf(tile)?.let { return MovingLogo(Artwork.Logo(tile.accent, it), shade(style)) }
+        if (style == Pictures.FILMS) Wall.of(tile)?.let { Walls.reel(this, it, country()) }?.let { (reel, grid) -> return MovingWall(reel, grid, shade(style)) }
+        return MovingLight(tile.accent, shade(Pictures.LIGHT))
+    }
+
+    /** With the moving background a new wall rises softly into its place. */
+    private val settle = android.animation.ValueAnimator.ofFloat(1f, 0f).apply {
+        duration = 1000; interpolator = android.view.animation.DecelerateInterpolator(2.2f)
+        addUpdateListener { settled(it.animatedValue as Float) }
+    }
+    private fun settled(f: Float) { heroFront.scaleX = 1 + .05f * f; heroFront.scaleY = 1 + .05f * f; heroFront.translationY = heroFront.height * .025f * f }
     private fun shownPicture() = (heroFront.drawable as? BitmapDrawable)?.bitmap
 
     private val painting = HashSet<String>()
+    private val paintOnceMore = HashSet<String>()
+
+    /** After another style was chosen: new pictures take the place of the old ones, and nothing else on the page changes. */
+    private fun repaint() {
+        val shown = (tiles + CONSOLES + programs.mapNotNull(::tileOf)).distinct()
+        art.keys.retainAll(shown.map { it.name }.toSet() + gameArt)
+        shown.forEach { paintArt(it, again = true) }; loadWalls()
+    }
 
     /** Only what is shown somewhere gets a background: the tiles, and the apps of the titles to continue. */
-    private fun paintArt(tile: Tile) {
-        if (painter.isShutdown || tile.name in art || !painting.add(tile.name)) return
+    private fun paintArt(tile: Tile) = paintArt(tile, again = false)
+    private fun paintArt(tile: Tile, again: Boolean) {
+        if (painter.isShutdown || tile.name in art && !again) return
+        if (!painting.add(tile.name)) { if (again) paintOnceMore += tile.name; return }
         painter.execute {
             val big = drawing(tile)
-            val back = Artwork.backdrop(big, turn = !Artwork.hasLight(tile))
+            val back = Artwork.backdrop(big, turn = !Artwork.hasLight(tile), corner = !Artwork.ownCorner)
             val still = Bitmap.createScaledBitmap(Bitmap.createBitmap(big, 400, 25, 800, 450), 400, 225, true)
             big.recycle()
             main.post {
-                painting -= tile.name; art[tile.name] = back; stills[tile.name] = still
+                painting -= tile.name; sharpArt.remove(tile.name); art[tile.name] = back; stills[tile.name] = still
                 val i = tiles.indexOf(tile)
                 if (watching < 0 && i >= 0 && i == selected) showHero(i, animate = false)
                 programs.forEachIndexed { n, p -> if (tileOf(p) === tile) bindProgram(n) }
+                if (paintOnceMore.remove(tile.name)) paintArt(tile, again = true)
             }
         }
     }
@@ -866,15 +948,17 @@ class MainActivity : Activity() {
         val fromLive = liveSeen
         main.removeCallbacks(replanDrift); main.post(replanDrift)
         if (fromLive) { liveSeen = false; liveShade.animate().cancel(); liveShade.visibility = View.GONE }
-        else if (shownPicture() === next) { heroFront.colorFilter = filter; return }
-        heroFront.animate().cancel()
+        else if (shownPicture() === next) { heroFront.colorFilter = filter; motion.filter(filter); return }
+        heroFront.animate().cancel(); if (settle.isStarted) { settle.cancel(); settled(0f) }
+        val moved = motion.showing; motion.leave(if (animate) 450 else 0)
         heroBack.setImageDrawable(heroFront.drawable); heroBack.colorFilter = heroFront.colorFilter; heroFront.colorFilter = filter
         heroFront.setImageBitmap(next)
-        // The old picture is only drawn while the new one fades in over it.
-        if (animate) {
+        // The old picture is only drawn while the new one fades in over it. One that moved fades out by itself.
+        if (animate && !moved) {
             heroBack.visibility = if (fromLive) View.INVISIBLE else View.VISIBLE; heroFront.alpha = 0f
             heroFront.animate().alpha(1f).setDuration(450).withEndAction { heroBack.visibility = View.INVISIBLE }
         } else { heroFront.alpha = 1f; heroBack.visibility = View.INVISIBLE }
+        if (animate && Artwork.pictures == Pictures.FILMS && filter == null && watching < 0 && !showsGame() && prefs.getBoolean("animated", false)) settle.start()
     }
 
     private fun updateState() {
@@ -1336,13 +1420,15 @@ class MainActivity : Activity() {
     }
 
     /** Side panel with a few choices; back is what gets the focus when it closes. */
-    internal fun showPanel(name: String, line: String, options: List<Pair<String, () -> Unit>>, start: Int = 0, body: View? = null, slide: Boolean = true, wide: Int = 372, on: (Int) -> Boolean? = { null }, back: () -> View?) {
+    internal fun showPanel(name: String, line: String, options: List<Pair<String, () -> Unit>>, start: Int = 0, body: View? = null, slide: Boolean = true, wide: Int = 372, on: (Int) -> Boolean? = { null }, about: List<String> = emptyList(), back: () -> View?) {
         // The heading stays; what is below it scrolls when there is more than fits.
+        // about: a sentence for each choice, shown for the one that is selected. Its place is as high as the longest, so that nothing jumps.
+        val told = text(14f, tone(190, 255, 255, 255)).apply { text = line; if (line.isEmpty() && about.isEmpty()) visibility = View.GONE; if (about.isNotEmpty()) minLines = if (Look.large) 4 else 3 }
         val sheet = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = glassCard(26, solid = true); clipToOutline = true; setPadding(0, dp(30), 0, 0) }
         sheet.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(24), 0, dp(24), dp(4))
             addView(text(28f, weight = 600).apply { text = name; maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
-            addView(text(14f, tone(190, 255, 255, 255)).apply { text = line; if (line.isEmpty()) visibility = View.GONE }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            addView(told, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
         })
         val column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(24), 0, dp(24), dp(24)) }
         if (body != null) column.addView(body, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
@@ -1357,7 +1443,7 @@ class MainActivity : Activity() {
                 fun paint(f: Boolean) { bg.glass(f); setTextColor(if (f) tone(16, 17, 22) else INK); (compoundDrawables[2] as? SwitchMark)?.paint(f) }
                 on(i)?.let { panelSwitch(this, it) }
                 paint(false)
-                setOnFocusChangeListener { _, f -> paint(f) }
+                setOnFocusChangeListener { _, f -> paint(f); if (f) about.getOrNull(i)?.let { told.text = it } }
                 setOnClickListener { action() }
                 (if (reading) foot else column).addView(this, LinearLayout.LayoutParams(-1, dp(54)).apply { topMargin = dp(if (reading) 10 else if (i == 0) 16 else 9) })
             }
@@ -1391,7 +1477,7 @@ class MainActivity : Activity() {
         for (v in if (setup.open) listOf(setup.box) else if (pages.open) listOf(pages.box, setup.box) else listOf(home as ViewGroup, allApps, filmPage, pages.box, setup.box)) v.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         (panelReturn() ?: cards[selected].view).requestFocus()
         panel.visibility = View.GONE; panel.removeAllViews(); quick = emptyList(); panelUp = null; panelButtons = emptyList()
-        if (followed) { followed = false; syncGame(); showMatch(); pages.changed(); refreshMatches() }
+        if (followed) { followed = false; followedWall = true; syncGame(); showMatch(); pages.changed(); refreshMatches() }
         settingRows.forEach { it.second() }; if (setup.open) setup.refresh()
     }
 
@@ -1399,6 +1485,7 @@ class MainActivity : Activity() {
 
     /** Everything of what is followed that comes next, is on, or has just ended. */
     internal var matches: List<Match> = emptyList()
+    private var matchesKnown = false
     /** The app that goes in front on a match day. */
     internal val matchApp get() = game?.app?.ifEmpty { null } ?: usualApp
     internal val usualApp get() = prefs.getString("match_app", "DAZN")!!
@@ -1411,6 +1498,7 @@ class MainActivity : Activity() {
 
     /** After something was chosen or switched. Loads once the panel is closed. */
     internal var followed = false
+    private var followedWall = false
 
     internal val follows by lazy { Follows(this) }
     private fun followedNow() = Following.list(this).filter { it.on }.let { l -> if (l.isEmpty()) tr("Choose") else if (l.size == 1) l[0].name else "${l.size}" }
@@ -1441,7 +1529,7 @@ class MainActivity : Activity() {
             main.post { if (!isDestroyed) {
                 val fresh = Fan.news(matches, found)
                 found.forEach { m -> m.score?.let { if (!it.live || m.key !in scores) scores[m.key] = it } }; scores.keys.retainAll(found.map { it.key }.toSet())
-                matches = found; syncGame(); showMatch(pics); refreshScore(); pages.arrived(); remind()
+                matches = found; if (!matchesKnown || followedWall) { matchesKnown = true; followedWall = false; loadWalls() }; syncGame(); showMatch(pics); refreshScore(); pages.arrived(); remind()
                 fresh.forEach { (m, what) -> if (what == Fan.Kindling.START) starts(m) else ends(m, null) }
             } }
         }
@@ -1649,7 +1737,7 @@ class MainActivity : Activity() {
 
     private fun revealLive() {
         if (liveSeen) return
-        liveSeen = true
+        liveSeen = true; motion.leave(500)
         heroFront.animate().cancel(); heroBack.visibility = View.INVISIBLE; main.post(replanDrift)
         liveShade.animate().cancel(); liveShade.visibility = View.VISIBLE; liveShade.alpha = 0f; liveShade.animate().alpha(1f).setDuration(500).withLayer()
         heroFront.animate().alpha(0f).setDuration(500)
@@ -2033,7 +2121,14 @@ class MainActivity : Activity() {
         group(R.drawable.ic_contrast, tr("Appearance")) {
             line(R.drawable.ic_sun, tr("Light look"), tr("A bright page instead of the dark one"), on = { Look.light }) { prefs.edit().putBoolean("light", !Look.light).apply(); reopenSettings = 2; recreate() }
             line(R.drawable.ic_letters, tr("Bigger text"), tr("Easier to read from far away"), on = { Look.large }) { prefs.edit().putBoolean("large_text", !Look.large).apply(); reopenSettings = 2; recreate() }
-            line(R.drawable.ic_cube, tr("3D pictures"), tr("Off: flat drawings behind the apps"), on = { Artwork.solid }) { prefs.edit().putBoolean("solid", !Artwork.solid).apply(); reopenSettings = 2; recreate() }
+            line(R.drawable.ic_photo, tr("App pictures"), tr("What lies behind the apps"), { Artwork.pictures.title }) { v ->
+                val all = Pictures.values().toList()
+                showPanel(tr("App pictures"), "",
+                    all.map { p -> p.title + (if (p == Artwork.pictures) "   \u2713" else "") to { if (p != Artwork.pictures) { Pictures.choose(prefs, p); Artwork.pictures = p; repaint() }; closePanel() } }, start = Artwork.pictures.ordinal, about = all.map { when (it) {
+                        Pictures.DRAWN -> tr("A drawing for each kind of app."); Pictures.SOLID -> tr("The same scenes in 3D. Still in development."); Pictures.LIGHT -> tr("A calm glow in the colour of the app."); Pictures.LOGO -> tr("The logo of the app in its own light.")
+                        Pictures.FILMS -> if (Where.hasKey) tr("The picture wall shows what belongs to each app: films, games, album covers, teams. Apps that you added get the soft light.") else tr("Walls of films need the free TMDB key, see Films and series.")
+                    } }) { v }
+            }
             switch(R.drawable.ic_motion, tr("Animated background"), tr("The picture behind the apps moves gently"), "animated", false) { planDrift() }
             if (!Look.light) switch(R.drawable.ic_contrast, tr("Dark background for logos"), tr("For logos on white, like Netflix and YouTube"), "dark_tiles") { synchronized(darkPictures) { darkPictures.clear() }; tiles.indices.forEach(::bind) }
             switch(R.drawable.ic_evening, tr("Evening light"), tr("Warmer and darker colours in the evening"), "evening") { updateClock() }
@@ -2053,13 +2148,16 @@ class MainActivity : Activity() {
                 showPanel(tr("Comes by itself"), if (screensaverOn()) tr("La mia Home is the screensaver of this TV. To choose another one, or to turn it off, open the settings of the TV.") else tr("Another screensaver is set on this TV, or none. On the next page choose \u201CScreensaver\u201D and then \u201CLa mia Home\u201D."),
                     listOf(tr("Open the TV settings") to { closePanel(); if (Intent(Settings.ACTION_DREAM_SETTINGS).resolveActivity(packageManager) != null) launch(Intent(Settings.ACTION_DREAM_SETTINGS), tr("Screen not available")) else launch(Intent(Settings.ACTION_SETTINGS), tr("Settings not available")) }, tr("Cancel") to { closePanel() })) { v }
             }
-            line(R.drawable.ic_landscape, tr("What it shows"), tr("Landscapes with the real weather, or photos"), { Saver.kindName(Saver.kind(this)) }) { v -> chooseSaver { v } }
+            line(R.drawable.ic_landscape, tr("What it shows"), tr("Landscapes, pictures, films or photos"), { Saver.kindName(Saver.kind(this)) }) { v -> chooseSaver { v } }
             choose(R.drawable.ic_photo, tr("Theme"), tr("For the online photos"), OnlinePhotos.THEMES.keys.toList(), { Saver.theme(this) }, OnlinePhotos::themeName, { Saver.kind(this) == Saver.ONLINE }) { Saver.set(this, "saver_theme", it); Saver.set(this, "saver", Saver.ONLINE) }
+            line(R.drawable.ic_photo, tr("On the wall"), tr("What the pictures come from"), { Saver.themes(this).let { l -> if (l.size == Theme.values().size) tr("All") else l.joinToString(", ") { it.title } } }, shown = { Saver.kind(this) == Saver.WALL }) { v -> chooseWalls { v } }
             line(R.drawable.ic_folder, tr("Folder"), tr("For my photos: on this TV or on a USB stick"), { Saver.folder(this).ifEmpty { tr("All") } }, shown = { Saver.kind(this) == Saver.OWN }) { v -> chooseFolder { v } }
             choose(R.drawable.ic_hourglass, tr("New picture after"), tr("How long each picture stays"), Saver.MINUTES, { Saver.minutes(this) }, { if (it == 1) tr("1 minute") else tr("%s minutes", it) }) { prefs.edit().putInt("saver_minutes", it).apply() }
+            switch(R.drawable.ic_motion, tr("Animated pictures"), tr("When off, each picture stands still"), "saver_moving", Saver.lively()) { }
             choose(R.drawable.ic_clock, tr("Clock"), tr("Size and place of the clock"), ClockStyle.values().toList(), { Saver.style(this) }, Saver::styleName) { Saver.set(this, "saver_clock", it.name) }
             switch(R.drawable.ic_cloud, tr("Weather for the next days"), tr("Below the clock"), "saver_forecast") { }
             switch(R.drawable.ic_ball, "Sport", tr("The next game or the live score, by the clock"), "saver_sport", false) { }
+            switch(R.drawable.ic_flag, tr("Match day"), tr("In place of the pictures, from three hours before the game"), "saver_match") { }
         }
         group(R.drawable.ic_gamepad, tr("Consoles and HDMI")) {
             part(tr("What is connected"))
@@ -2082,7 +2180,7 @@ class MainActivity : Activity() {
             line(R.drawable.ic_key, tr("Film details (TMDB key)"), tr("For film pages, large pictures and where to watch"), { if (Where.hasOwnKey) tr("Yours") else if (Where.hasKey) tr("Built in") else tr("Add") }) { v -> chooseKey { v } }
             line(R.drawable.ic_pin, tr("Country"), if (Where.ready) tr("To know where films and series are") else tr("Still needs the free TMDB key"), { Where.countryName(country()) }) { v ->
                 val all = Where.COUNTRIES.sortedBy(Where::countryName)
-                showPanel(tr("Country"), tr("To know where films and series are"), all.map { c -> "${Where.flag(c)}  ${Where.countryName(c)}" + (if (c == country()) "   ✓" else "") to { prefs.edit().putString("country", c).apply(); closePanel() } },
+                showPanel(tr("Country"), tr("To know where films and series are"), all.map { c -> "${Where.flag(c)}  ${Where.countryName(c)}" + (if (c == country()) "   ✓" else "") to { prefs.edit().putString("country", c).apply(); closePanel(); if (Artwork.pictures == Pictures.FILMS) repaint() } },
                     start = maxOf(0, all.indexOf(country()))) { v }
             }
         }
@@ -2111,7 +2209,7 @@ class MainActivity : Activity() {
             }
             line(R.drawable.ic_info, tr("Data sources"), tr("Who provides films, matches and weather"), { tr("Open") }) { v ->
                 showPanel(tr("Data sources"), "", listOf(tr("Close") to { closePanel() }), body = text(14f, tone(210, 255, 255, 255)).apply { setLineSpacing(dp(4).toFloat(), 1f)
-                    text = tr("Films and series: Cinemeta, Wikidata, TMDB. Where to watch: JustWatch.\nThis product uses the TMDB API but is not endorsed or certified by TMDB.\n\nSport: ESPN\nConsoles: PlayStation.Blog, Wikidata, Nintendo of Europe\nWeather: Open-Meteo.com\nPhotos of the screensaver: Wikimedia Commons") }) { v }
+                    text = tr("Films and series: Cinemeta, Wikidata, TMDB. Where to watch: JustWatch.\nThis product uses the TMDB API but is not endorsed or certified by TMDB.\n\nSport: ESPN\nConsoles: PlayStation.Blog, Wikidata, Nintendo of Europe\nWeather: Open-Meteo.com\nAlbum covers: Apple Music charts\nPhotos of the screensaver: Wikimedia Commons") }) { v }
             }
             switch(R.drawable.ic_refresh, tr("Look for new versions"), tr("Once a day, at GitHub. Nothing is installed by itself."), "updates") { railEnd.showDot(Updates.waiting(this) != null); lookForUpdate() }
             line(R.drawable.ic_home, "La mia Home", tr("Version installed on this TV"), { BuildConfig.VERSION_NAME }) { }
@@ -2131,11 +2229,25 @@ class MainActivity : Activity() {
     }
 
     private fun chooseSaver(from: () -> View?) {
-        val all = listOf(Saver.PAINTED, Saver.SOLID, Saver.ONLINE, Saver.OWN); val now = Saver.kind(this)
-        showPanel(tr("What it shows"), tr("Online photos come from Wikimedia Commons, the picture library of Wikipedia."), all.map { k -> Saver.kindName(k) + (if (k == now) "   ✓" else "") to {
-            if (k == Saver.OWN) chooseFolder(from) else { Saver.set(this, "saver", k); closePanel() }
-        } }, start = all.indexOf(now), back = from)
+        val all = Saver.KINDS; val now = Saver.kind(this)
+        showPanel(tr("What it shows"), "", all.map { k -> Saver.kindName(k) + (if (k == now) "   ✓" else "") to {
+            if (k == Saver.OWN) chooseFolder(from) else if (k == Saver.FILMS && !Where.hasKey) chooseKey(from) else { Saver.set(this, "saver", k); closePanel() }
+        } }, start = all.indexOf(now), about = all.map { when (it) {
+            Saver.SOLID -> tr("Landscapes in 3D, in the light and weather outside. Still in development.")
+            Saver.WALL -> tr("Films, games, teams, album covers or flags glide over the whole screen.")
+            Saver.FILMS -> tr("One film or series at a time, with its name and where to watch it.") + if (Where.hasKey) "" else " " + tr("Needs the free TMDB key.")
+            Saver.NORTH -> tr("Soft light that moves. Its colours follow the time of day.")
+            Saver.ONLINE -> tr("Online photos come from Wikimedia Commons, the picture library of Wikipedia.")
+            Saver.OWN -> tr("Your photos on this TV or on a USB stick.")
+            else -> tr("Drawn landscapes, in the light and weather outside.")
+        } }, back = from)
     }
+
+    /** Several can be on at once; one always stays. */
+    private fun chooseWalls(from: () -> View?) = showPanel(tr("On the wall"), if (Where.hasKey) tr("The theme changes with every picture.") else tr("Walls of films need the free TMDB key, see Films and series."), Theme.values().map { t -> t.title to {
+        val now = Saver.themes(this); val new = if (t in now) now - t else now + t
+        if (new.isNotEmpty()) { Saver.set(this, "saver_walls", new.joinToString(",") { it.name }); panelButtons.getOrNull(t.ordinal)?.let { panelSwitch(it, t in new) }; settingRows.forEach { it.second() } } else say(tr("One has to stay on"))
+    } } + (tr("Done") to { closePanel() }), on = { i -> Theme.values().getOrNull(i)?.let { it in Saver.themes(this) } }, back = from)
 
     /** What to do once the permission for the photos was given. */
     private var afterPhotos: (() -> Unit)? = null
@@ -2186,7 +2298,7 @@ class MainActivity : Activity() {
             background = bg; setPadding(dp(18), 0, dp(18), 0)
             setOnFocusChangeListener { _, f -> bg.setStroke(dp(2), if (f) INK else Color.TRANSPARENT) }
         }
-        fun use(k: String) { Where.setKey(this, k); popular = emptyList(); popularAt = 0; closePanel() }
+        fun use(k: String) { Where.setKey(this, k); popular = emptyList(); popularAt = 0; closePanel(); loadWalls() }
         fun answer(line: String) = showPanel(tr("Film details (TMDB key)"), line, listOf(tr("Try again") to { chooseKey(from) }, tr("Cancel") to { closePanel() }), slide = false, back = from)
         fun save() {
             val k = field.text.toString().trim(); if (k.isEmpty()) { field.requestFocus(); return }

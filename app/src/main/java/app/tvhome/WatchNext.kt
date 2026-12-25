@@ -69,10 +69,10 @@ object WatchNext {
     } catch (e: Exception) { null }
 
     /** Blocking. The poster, scaled down to about the size of a tile (or to another width). Kept only in the memory for graphics, not twice, unless it is to be drawn on. */
-    fun poster(c: Context, address: String, width: Int = 420, toDraw: Boolean = false): Bitmap? = try {
+    fun poster(c: Context, address: String, width: Int = 420, toDraw: Boolean = false, keep: Boolean = true): Bitmap? = try {
         val uri = Uri.parse(address)
         val data = when (uri.scheme) {
-            "https" -> save(c, address)
+            "https" -> if (keep) save(c, address) else fetch(address)
             "content", "android.resource" -> c.contentResolver.openInputStream(uri)?.use { it.limited() }
             else -> null
         }
@@ -84,15 +84,17 @@ object WatchNext {
         }
     } catch (e: Exception) { null }
 
+    internal fun fetch(address: String): ByteArray? = (URL(address).openConnection() as HttpURLConnection).run {
+        connectTimeout = 8000; readTimeout = 8000
+        try { inputStream.use { it.limited() } } finally { disconnect() }
+    }
+
     /** Blocking. The picture from the TV's own storage, or from the internet and then kept there. The oldest go when there are many. */
     fun save(c: Context, address: String): ByteArray? = try {
         val folder = java.io.File(c.cacheDir, "pictures").apply { mkdirs() }
         val file = java.io.File(folder, java.security.MessageDigest.getInstance("SHA-256").digest(address.toByteArray()).take(16).joinToString("") { "%02x".format(it) })
         if (file.length() > 0) { file.setLastModified(System.currentTimeMillis()); file.readBytes() }
-        else (URL(address).openConnection() as HttpURLConnection).run {
-            connectTimeout = 8000; readTimeout = 8000
-            try { inputStream.use { it.limited() } } finally { disconnect() }
-        }?.also { data ->
+        else fetch(address)?.also { data ->
             // Written under another name first, so that a half-written picture is never read.
             val part = java.io.File.createTempFile("part", null, folder); part.writeBytes(data); part.renameTo(file)
             folder.listFiles()?.takeIf { it.size > KEEP }?.sortedBy { it.lastModified() }?.take(KEEP / 4)?.forEach { it.delete() }

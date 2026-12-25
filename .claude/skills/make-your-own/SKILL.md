@@ -28,10 +28,10 @@ Get the app as it is running on an emulator first. Then, for each wish: change i
 | Wish | Where |
 | --- | --- |
 | Other apps, order, colours, names | `Tile.kt` |
-| Backgrounds of the apps | `Artwork.kt`, 3D ones in `tools/pictures/` |
+| Backgrounds of the apps | `Artwork.kt` for the drawings, `Pictures.kt` for the other styles and the walls, `Motion.kt` for how they move, 3D ones in `tools/pictures/` |
 | Light and dark | `Look.kt` |
 | Another language | a new file like `German.kt`, `Lang.kt`, `res/values-…/strings.xml` |
-| Screensaver | `Painted.kt` for the painted landscapes, `Photos.kt` for photos, `Landscape.kt` and `tools/pictures/places.metal` for the 3D ones |
+| Screensaver | `Painted.kt` for the painted landscapes, `SaverPictures.kt` for walls, films, northern lights and match day, `Photos.kt` for photos, `Landscape.kt` and `tools/pictures/places.metal` for the 3D ones |
 | Town, country, team | `local.properties` |
 | Sport and console pages | `Pages.kt`, with `Follow.kt`, `Sports.kt`, `MatchInfo.kt` and `Games.kt` |
 | New page or setting | `MainActivity.kt` |

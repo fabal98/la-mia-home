@@ -127,7 +127,7 @@ object Where {
         return get("https://api.themoviedb.org/3/$path?" + listOf(more, if (long) "" else "api_key=$key").filter { it.isNotEmpty() }.joinToString("&"), if (long) key else null)
     }
 
-    private fun get(address: String, token: String? = null) = (URL(address).openConnection() as HttpURLConnection).run {
+    internal fun get(address: String, token: String? = null) = (URL(address).openConnection() as HttpURLConnection).run {
         connectTimeout = 8000; readTimeout = 10000
         setRequestProperty("User-Agent", "tv-home-screen/0.3"); setRequestProperty("Accept", "application/json")
         if (token != null) setRequestProperty("Authorization", "Bearer $token")

@@ -1,6 +1,7 @@
 package app.tvhome
 
 import android.graphics.*
+import kotlin.math.ceil
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.sqrt
@@ -202,10 +203,9 @@ object Artwork {
 
     /** Set once at the start; scenes computed in 3D (see tools/pictures) come with the app. */
     var resources: android.content.res.Resources? = null
-    /** Whether the 3D pictures are wanted; otherwise the flat ones below are drawn. */
-    @Volatile var solid = false
+    @Volatile var pictures = Pictures.DRAWN
     private fun computed(scene: Scene): Int {
-        if (!solid) return 0
+        if (pictures != Pictures.SOLID) return 0
         val light = Look.light
         return when (scene) {
             Scene.CONSOLE -> if (light) R.drawable.scene_console_light else R.drawable.scene_console
@@ -222,8 +222,185 @@ object Artwork {
             Scene.OWN -> 0
         }
     }
-    /** True for pictures that exist in a light version of their own, so that nothing has to be turned round. */
-    fun hasLight(tile: Tile) = computed(tile.scene) != 0
+    /** True for pictures that have a light version of their own, so that nothing has to be turned round. */
+    fun hasLight(tile: Tile) = ownCorner || computed(tile.scene) != 0
+
+    internal val base get() = if (Look.light) Color.rgb(243, 244, 248) else Color.rgb(8, 9, 12)
+
+    /** The neighbour of a colour: red goes with violet, green with blue. */
+    fun neighbour(c: Int): Int {
+        val hsv = FloatArray(3); Color.colorToHSV(c, hsv)
+        hsv[0] = (hsv[0] + (if (hsv[0] < 45f || hsv[0] > 330f) -46f else 48f) + 360f) % 360f; hsv[1] = maxOf(hsv[1], .6f) * .95f; hsv[2] = minOf(hsv[2], .8f)
+        return Color.HSVToColor(hsv)
+    }
+
+    /** A long, slanted cloud of light without any edge. */
+    class Cloud(val x: Float, val y: Float, val long: Float, val wide: Float, val angle: Float, val c: Int, val a: Int) {
+        /** Made once, as a cloud that moves is drawn thirty times a second. */
+        fun paint() = paint { shader = RadialGradient(0f, 0f, long, intArrayOf(alpha(c, a), alpha(c, (a * .86f).toInt()), alpha(c, (a * .5f).toInt()), alpha(c, (a * .15f).toInt()), alpha(c, 0)), floatArrayOf(0f, .25f, .5f, .77f, 1f), Shader.TileMode.CLAMP) }
+        /** Moved and turned by a little. */
+        fun put(on: Canvas, p: Paint, dx: Float = 0f, dy: Float = 0f, turn: Float = 0f, size: Float = 1f, strength: Float = 1f) {
+            p.alpha = (255 * strength).toInt().coerceIn(0, 255)
+            on.save(); on.translate(x + dx, y + dy); on.rotate(angle + turn); on.scale(size, size * wide / long); on.drawCircle(0f, 0f, long, p); on.restore()
+        }
+    }
+    fun clouds(accent: Int): List<Cloud> { val s = if (Look.light) .62f else 1f; return listOf(
+        Cloud(1190f, 330f, 620f, 330f, -30f, neighbour(accent), (150 * s).toInt()),
+        Cloud(850f, 50f, 700f, 330f, -24f, accent, (205 * s).toInt()),
+        Cloud(860f, 150f, 420f, 130f, -27f, mix(accent, Color.WHITE, .3f), (62 * s).toInt())) }
+    /** Only there while the light moves. */
+    fun ribbon(accent: Int) = Cloud(980f, 250f, 520f, 95f, -32f, mix(mix(accent, neighbour(accent), .5f), Color.WHITE, .18f), if (Look.light) 60 else 105)
+
+    /** The three quiet styles leave room for the clock themselves: softly, so that no edge shows in the light and no logo turns grey. */
+    val ownCorner get() = pictures == Pictures.LIGHT || pictures == Pictures.FILMS || pictures == Pictures.LOGO
+    private fun Canvas.corner(a: Int, r: Float) = drawRect(0f, 0f, W.toFloat(), H.toFloat(), paint {
+        shader = RadialGradient(W - 90f, 90f, r, intArrayOf(alpha(base, a), alpha(base, (a * .92f).toInt()), alpha(base, (a * .5f).toInt()), alpha(base, (a * .14f).toInt()), alpha(base, 0)), floatArrayOf(0f, .3f, .6f, .82f, 1f), Shader.TileMode.CLAMP) })
+
+    /** Nothing but light in the colours of the app. */
+    fun light(accent: Int, k: Float = 1f): Bitmap = page(k).also { b ->
+        Canvas(b).apply {
+            scale(k, k); drawColor(base)
+            clouds(accent).forEach { it.put(this, it.paint()) }
+            corner(110, 620f)
+        }
+        grain(b, Random(accent))
+    }
+
+    /** The mark of an app in its own light, never larger than it is, so that it stays sharp. */
+    class Logo(accent: Int, val mark: Bitmap) {
+        private val s = if (Look.light) .5f else 1f
+        // One point of the mark is one point of a Full HD page.
+        private val z = minOf(1f, 560f / mark.width, 300f / mark.height)
+        val box = RectF().apply { val w = mark.width * z; val h = mark.height * z; left = Math.round(FX * SHARP - w / 2) / SHARP; top = Math.round(FY * SHARP - h / 2) / SHARP; right = left + w / SHARP; bottom = top + h / SHARP }
+        private val off = IntArray(2); private val halo = mark.extractAlpha(Paint().apply { maskFilter = blur(46f) }, off)
+        private val round = (z / SHARP).let { q -> RectF(box.left + off[0] * q, box.top + off[1] * q, box.left + (off[0] + halo.width) * q, box.top + (off[1] + halo.height) * q) }
+        private val deep = RectF(round).apply { offset(0f, 10f) }
+        private fun shine(x: Float, y: Float, r: Float, c: Int, a: Int) = paint { shader = RadialGradient(x, y, r, intArrayOf(alpha(c, a), alpha(c, (a * .55f).toInt()), alpha(c, (a * .16f).toInt()), alpha(c, 0)), floatArrayOf(0f, .3f, .65f, 1f), Shader.TileMode.CLAMP) }
+        private val far = shine(1240f, 560f, 520f, neighbour(accent), (80 * s).toInt()); private val near = shine(FX + 60, FY, 640f, accent, (120 * s * 1.35f).toInt())
+        private val light = paint { isFilterBitmap = true; color = accent }; private val shadow = paint { isFilterBitmap = true; color = alpha(Color.BLACK, 110) }; private val plain = paint { isFilterBitmap = true }
+        /** White on a coloured logo; on a white one that would not be seen. */
+        val glint: Int = Bitmap.createScaledBitmap(mark, 24, 24, true).let { m -> val p = IntArray(576); m.getPixels(p, 0, 24, 0, 0, 24, 24)
+            val seen = p.filter { it ushr 24 > 120 }; val bright = seen.count { minOf(it shr 16 and 255, it shr 8 and 255, it and 255) > 170 }
+            if (bright * 2 > seen.size) mix(accent, Color.WHITE, .12f) else Color.WHITE }
+
+        /** In a page of 1280 by 720. breath: from -1 to 1, how strong the light behind it is; 0 for the still picture. */
+        fun draw(c: Canvas, breath: Float = 0f) {
+            c.drawColor(base)
+            far.alpha = (255 * (1 - .25f * breath)).toInt().coerceAtMost(255); c.drawCircle(1240f, 560f, 520f, far)
+            near.alpha = (255 / 1.35f * (1 + .35f * breath)).toInt(); c.drawCircle(FX + 60, FY, 640f, near)
+            light.alpha = (190 * s * (1 + .33f * breath)).toInt().coerceAtMost(255); c.drawBitmap(halo, null, round, light)
+            if (!Look.light) c.drawBitmap(halo, null, deep, shadow)
+            c.drawBitmap(mark, null, box, plain)
+        }
+        fun filter(f: ColorFilter?) { for (p in listOf(far, near, light, plain)) p.colorFilter = f }
+        fun free() { halo.recycle(); mark.recycle() }
+    }
+    fun logo(accent: Int, mark: Bitmap, k: Float = 1f): Bitmap = page(k).also { b ->
+        Canvas(b).apply { scale(k, k); Logo(accent, mark).draw(this) }
+        grain(b, Random(accent))
+    }
+
+    /** How many posters a wall has room for. */
+    const val WALL = 24
+
+    /** Space around a tile on the sheet, so that its edges stay smooth when it is turned. */
+    private const val RIM = 2
+
+    /** All pictures of a wall on one sheet, each with round corners. draw fills the place of one. */
+    fun reel(g: Grid, ground: Int = base, draw: Canvas.(Int, RectF) -> Unit): Bitmap {
+        val w = (g.w * SHARP).toInt(); val h = (g.h * SHARP).toInt()
+        return Bitmap.createBitmap(g.across * (w + 2 * RIM), (g.n + g.across - 1) / g.across * (h + 2 * RIM), Bitmap.Config.ARGB_8888).also { b -> Canvas(b).apply {
+            drawColor(ground)
+            for (i in 0 until g.n) {
+                val r = RectF(0f, 0f, w.toFloat(), h.toFloat()).apply { offset((i % g.across * (w + 2 * RIM) + RIM).toFloat(), (i / g.across * (h + 2 * RIM) + RIM).toFloat()) }
+                save(); clipPath(Path().apply { addRoundRect(r, 16f * SHARP, 16f * SHARP, Path.Direction.CW) }); draw(i, r); restore()
+            }
+        } }
+    }
+
+    private val from = Rect(); private val to = RectF()
+    /** The tiles side by side, a little slanted. way: how far the columns have moved. Only for one thread at a time. */
+    fun tiles(c: Canvas, reel: Bitmap, g: Grid, way: Float, p: Paint, from: Rect = this.from, to: RectF = this.to, ground: Int = base) {
+        c.drawColor(ground); c.save(); c.rotate(-9f, g.midX, g.midY)
+        val w = (g.w * SHARP).toInt() + 2 * RIM; val h = (g.h * SHARP).toInt() + 2 * RIM; val rim = RIM / SHARP; val high = g.h + Grid.GAP
+        for (col in 0 until g.cols) {
+            val x = g.left + col * (g.w + Grid.GAP); if (x > 1330f) break
+            val y0 = -250f + (if (col % 2 == 0) 0f else high * .4255f) + way * g.direction(col)
+            var row = ceil((-100f - g.h - y0) / high).toInt()
+            while (y0 + row * high < g.foot) {
+                val y = y0 + row * high; val i = g.at(row, col); val l = i % g.across * w; val t = i / g.across * h
+                from.set(l, t, l + w, t + h); to.set(x - rim, y - rim, x + g.w + rim, y + g.h + rim); c.drawBitmap(reel, from, to, p); row++
+            }
+        }
+        c.restore()
+    }
+
+    /** The wall as it stands still, in Full HD. It fades into the page towards the title. */
+    fun wall(reel: Bitmap, g: Grid): Bitmap = page(SHARP).also { b -> Canvas(b).apply {
+        scale(SHARP, SHARP); tiles(this, reel, g, 0f, paint { isFilterBitmap = true }, Rect(), RectF()); wallShade()
+    } }
+    private fun Canvas.wallShade() {
+        drawRect(0f, 0f, W.toFloat(), H.toFloat(), paint { shader = LinearGradient(0f, 0f, W.toFloat(), 0f, intArrayOf(base, base, alpha(base, 60), alpha(base, 40)), floatArrayOf(0f, .34f, .62f, 1f), Shader.TileMode.CLAMP) })
+        corner(238, 540f)
+        // The next match stands here, and the apps below it.
+        drawRect(0f, 340f, W.toFloat(), H.toFloat(), paint { shader = LinearGradient(0f, 340f, 0f, 470f, alpha(base, 0), alpha(base, 190), Shader.TileMode.CLAMP) })
+    }
+
+    /** Everything that lies over a background and stays still while the background moves. */
+    fun shade(style: Pictures): Bitmap = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888).also { b -> Canvas(b).apply {
+        if (style == Pictures.FILMS) wallShade() else if (style == Pictures.LIGHT) corner(110, 620f)
+        if (Look.light) pageWash(false) else pageShade(false)
+    } }.let { b -> b.copy(Bitmap.Config.HARDWARE, false)?.also { b.recycle() } ?: b }
+
+    /** How far one row is ahead of the one above. With too few pictures for all places, the same one comes again as far away as possible. */
+    fun wallStep(n: Int, cols: Int, all: Int): Int {
+        if (n >= all) return cols
+        fun nearest(s: Int) = (0..6).minOf { r -> (1 - cols until cols).filter { c -> (r > 0 || c > 0) && Math.floorMod(r * s + c, n) == 0 }.minOfOrNull { c -> r * r + c * c } ?: 99 }
+        return (cols until cols + n).maxByOrNull(::nearest)!!
+    }
+
+    /** A picture that fills its place; what is too much is cut off. */
+    fun Canvas.fill(p: Bitmap, r: RectF) {
+        val z = maxOf(r.width() / p.width, r.height() / p.height); val w = p.width * z; val h = p.height * z
+        drawBitmap(p, null, RectF(r.centerX() - w / 2, r.centerY() - h / 2, r.centerX() + w / 2, r.centerY() + h / 2), paint { isFilterBitmap = true })
+    }
+
+    /** A badge on a tile in its own colour. */
+    fun badge(b: Bitmap, side: Int, light: Boolean = Look.light): Bitmap = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888).also { t ->
+        val small = Bitmap.createScaledBitmap(b, 24, 24, true); val p = IntArray(24 * 24); small.getPixels(p, 0, 24, 0, 0, 24, 24); val c = mainColour(p)
+        val (top, foot) = if (light) mix(c, Color.WHITE, .62f) to mix(c, Color.WHITE, .42f) else mix(c, Color.rgb(12, 13, 18), .45f) to mix(c, Color.rgb(12, 13, 18), .78f)
+        Canvas(t).apply {
+            drawRect(0f, 0f, side.toFloat(), side.toFloat(), paint { shader = LinearGradient(0f, 0f, side * .4f, side.toFloat(), top, foot, Shader.TileMode.CLAMP) })
+            val z = side * .64f / maxOf(b.width, b.height); val w = b.width * z / 2; val h = b.height * z / 2; val m = side / 2f
+            drawBitmap(b, null, RectF(m - w, m - h, m + w, m + h), paint { isFilterBitmap = true })
+        }
+    }
+
+    /** The strong colour that covers most of a badge; grey for one in black and white. */
+    fun mainColour(pixels: IntArray): Int {
+        val sum = Array(12) { FloatArray(4) }
+        for (c in pixels) {
+            if (c ushr 24 < 160) continue
+            val r = c shr 16 and 255; val g = c shr 8 and 255; val b = c and 255; val hi = maxOf(r, g, b); val span = hi - minOf(r, g, b)
+            if (span < 50) continue
+            val hue = when (hi) { r -> (g - b).toFloat() / span; g -> 2 + (b - r).toFloat() / span; else -> 4 + (r - g).toFloat() / span }.let { (it + 6) % 6 }
+            sum[(hue * 2 + .5f).toInt() % 12].let { s -> val k = span / 255f; s[0] += r * k; s[1] += g * k; s[2] += b * k; s[3] += k }
+        }
+        val s = sum.maxByOrNull { it[3] }!!
+        return if (s[3] < 4f) (255 shl 24) or 0x70747E else (255 shl 24) or (Math.round(s[0] / s[3]) shl 16) or (Math.round(s[1] / s[3]) shl 8) or Math.round(s[2] / s[3])
+    }
+
+    /** Without the black bars above and below a film. */
+    fun withoutBars(b: Bitmap): Bitmap {
+        val row = IntArray(b.width)
+        fun black(y: Int): Boolean { b.getPixels(row, 0, b.width, 0, y, b.width, 1); return row.count { maxOf(it shr 16 and 255, it shr 8 and 255, it and 255) > 26 } < b.width / 50 }
+        var top = 0; while (top < b.height / 3 && black(top)) top++
+        var foot = b.height; while (foot > b.height * 2 / 3 && black(foot - 1)) foot--
+        return if (top + b.height - foot < 6) b else Bitmap.createBitmap(b, 0, minOf(top + 2, b.height / 3), b.width, foot - top - 4)
+    }
+
+    /** A finished wall in the size that is wanted. */
+    fun wall(full: Bitmap, k: Float): Bitmap = if (full.width == (W * k).toInt()) full.also { grain(it, Random(5)) } else page(k).also { Canvas(it).drawBitmap(full, null, Rect(0, 0, it.width, it.height), paint { isFilterBitmap = true }); full.recycle(); grain(it, Random(5)) }
 
     fun draw(tile: Tile, k: Float = 1f): Bitmap {
         val ready = computed(tile.scene)
@@ -527,8 +704,7 @@ object Artwork {
      * The picture with the shadows that keep texts readable (left and bottom) already in it, and nothing see-through:
      * the TV then draws one layer behind the home screen instead of four.
      */
-    fun backdrop(art: Bitmap, photo: Boolean = false, sharp: Float = 1f, turn: Boolean = !photo): Bitmap = if (Look.light) bright(art, photo, sharp, turn) else page(sharp).let { b ->
-        fun shades(vararg alphas: Int) = alphas.map { Color.argb(it, 7, 8, 11) }.toIntArray()
+    fun backdrop(art: Bitmap, photo: Boolean = false, sharp: Float = 1f, turn: Boolean = !photo, corner: Boolean = true): Bitmap = if (Look.light) bright(art, photo, sharp, turn, corner) else page(sharp).let { b ->
         Canvas(b).apply {
             scale(sharp, sharp)
             drawColor(Color.rgb(8, 9, 12))
@@ -541,10 +717,7 @@ object Artwork {
                 drawRect(0f, 0f, W.toFloat(), 300f, paint { shader = LinearGradient(0f, 0f, 0f, 300f, shades(140, 95, 0), null, Shader.TileMode.CLAMP) })
                 drawRect(0f, 0f, W.toFloat(), H.toFloat(), paint { shader = LinearGradient(0f, 0f, W * .75f, 0f, shades(130, 120, 70, 0), null, Shader.TileMode.CLAMP) })
             }
-            drawRect(0f, 0f, W.toFloat(), H.toFloat(), paint { shader = LinearGradient(0f, 0f, W.toFloat(), 0f, shades(215, 150, 30, 0, 0), null, Shader.TileMode.CLAMP) })
-            // The corner of the clock.
-            drawRect(700f, 0f, W.toFloat(), 420f, paint { shader = RadialGradient(W - 60f, 40f, 400f, shades(185, 140, 0), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP) })
-            drawRect(0f, 320f, W.toFloat(), H.toFloat(), paint { shader = LinearGradient(0f, H.toFloat(), 0f, 320f, shades(250, 205, 90, 0), null, Shader.TileMode.CLAMP) })
+            pageShade(corner)
         }
         b.setHasAlpha(false)
         // Only in the memory for graphics, not in both.
@@ -552,8 +725,7 @@ object Artwork {
     }
 
     /** The same for the light look: drawings are turned round, photos fade into the page where there is lettering. */
-    private fun bright(art: Bitmap, photo: Boolean, sharp: Float, turn: Boolean): Bitmap = page(sharp).let { b ->
-        fun wash(vararg alphas: Int) = alphas.map { Color.argb(it, 243, 244, 248) }.toIntArray()
+    private fun bright(art: Bitmap, photo: Boolean, sharp: Float, turn: Boolean, corner: Boolean): Bitmap = page(sharp).let { b ->
         Canvas(b).apply {
             scale(sharp, sharp)
             drawColor(Color.rgb(243, 244, 248))
@@ -563,12 +735,25 @@ object Artwork {
                 drawRect(0f, 0f, W.toFloat(), 330f, paint { shader = LinearGradient(0f, 0f, 0f, 330f, wash(215, 185, 0), null, Shader.TileMode.CLAMP) })
                 drawRect(0f, 0f, W.toFloat(), H.toFloat(), paint { shader = LinearGradient(0f, 0f, W.toFloat(), 0f, wash(245, 238, 215, 90, 0), null, Shader.TileMode.CLAMP) })
             }
-            drawRect(0f, 0f, W.toFloat(), H.toFloat(), paint { shader = LinearGradient(0f, 0f, W.toFloat(), 0f, wash(190, 120, 20, 0, 0), null, Shader.TileMode.CLAMP) })
-            drawRect(700f, 0f, W.toFloat(), 420f, paint { shader = RadialGradient(W - 60f, 40f, 400f, wash(205, 150, 0), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP) })
-            drawRect(0f, 320f, W.toFloat(), H.toFloat(), paint { shader = LinearGradient(0f, H.toFloat(), 0f, 320f, wash(250, 205, 90, 0), null, Shader.TileMode.CLAMP) })
+            pageWash(corner)
         }
         b.setHasAlpha(false)
         b.copy(Bitmap.Config.HARDWARE, false)?.also { b.recycle() } ?: b
+    }
+
+    private fun shades(vararg alphas: Int) = alphas.map { Color.argb(it, 7, 8, 11) }.toIntArray()
+    private fun wash(vararg alphas: Int) = alphas.map { Color.argb(it, 243, 244, 248) }.toIntArray()
+    /** The shadows that keep texts readable: on the left, at the bottom, and in the corner of the clock. */
+    private fun Canvas.pageShade(corner: Boolean) {
+        drawRect(0f, 0f, W.toFloat(), H.toFloat(), paint { shader = LinearGradient(0f, 0f, W.toFloat(), 0f, shades(215, 150, 30, 0, 0), null, Shader.TileMode.CLAMP) })
+        // The corner of the clock.
+        if (corner) drawRect(700f, 0f, W.toFloat(), 420f, paint { shader = RadialGradient(W - 60f, 40f, 400f, shades(185, 140, 0), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP) })
+        drawRect(0f, 320f, W.toFloat(), H.toFloat(), paint { shader = LinearGradient(0f, H.toFloat(), 0f, 320f, shades(250, 205, 90, 0), null, Shader.TileMode.CLAMP) })
+    }
+    private fun Canvas.pageWash(corner: Boolean) {
+        drawRect(0f, 0f, W.toFloat(), H.toFloat(), paint { shader = LinearGradient(0f, 0f, W.toFloat(), 0f, wash(190, 120, 20, 0, 0), null, Shader.TileMode.CLAMP) })
+        if (corner) drawRect(700f, 0f, W.toFloat(), 420f, paint { shader = RadialGradient(W - 60f, 40f, 400f, wash(205, 150, 0), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP) })
+        drawRect(0f, 320f, W.toFloat(), H.toFloat(), paint { shader = LinearGradient(0f, H.toFloat(), 0f, 320f, wash(250, 205, 90, 0), null, Shader.TileMode.CLAMP) })
     }
 
     /** White soft rectangle, tinted and shown behind the selected card. All sizes in pixels. */

@@ -8,6 +8,7 @@ import android.graphics.Color
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.service.dreams.DreamService
 import android.view.KeyEvent
 import android.view.View
@@ -18,10 +19,14 @@ import java.time.LocalDate
 import java.util.*
 
 private const val FADE_MS = 4_000L
+/** How long the preview shows the chosen picture before a match may come. */
+private const val FIRST_MS = 30_000L
 
 /** What the screensaver shows, as chosen in the settings. */
 object Saver {
     const val PAINTED = "painted"; const val SOLID = "solid"; const val ONLINE = "online"; const val OWN = "own"
+    const val WALL = "wall"; const val FILMS = "films"; const val NORTH = "north"
+    val KINDS = listOf(PAINTED, SOLID, WALL, FILMS, NORTH, ONLINE, OWN)
     private fun store(c: Context) = c.getSharedPreferences("home", Context.MODE_PRIVATE)
     private fun read(c: Context, key: String, usual: String) = store(c).getString(key, usual)!!
     fun set(c: Context, key: String, value: String) = store(c).edit().putString(key, value).apply()
@@ -31,9 +36,16 @@ object Saver {
     fun style(c: Context) = ClockStyle.values().firstOrNull { it.name == read(c, "saver_clock", "LARGE") } ?: ClockStyle.LARGE
     fun forecast(c: Context) = store(c).getBoolean("saver_forecast", true)
     fun sport(c: Context) = store(c).getBoolean("saver_sport", false)
+    /** As long as nobody has chosen, the setting of the TV that removes animations counts. */
+    fun lively() = android.animation.ValueAnimator.areAnimatorsEnabled()
+    fun moving(c: Context) = store(c).getBoolean("saver_moving", lively())
+    /** The page of a match day, in place of the pictures. */
+    fun match(c: Context) = store(c).let { it.getBoolean("saver_match", true) && it.getBoolean("matches", true) }
+    /** What the wall shows; everything when nothing was chosen. */
+    fun themes(c: Context): List<Theme> = read(c, "saver_walls", "").split(",").let { l -> Theme.values().filter { it.name in l } }.ifEmpty { Theme.values().toList() }
     val MINUTES = listOf(1, 2, 5, 10, 30)
     fun minutes(c: Context) = store(c).getInt("saver_minutes", 2)
-    fun kindName(kind: String) = when (kind) { SOLID -> tr("3D landscapes"); ONLINE -> tr("Online photos"); OWN -> tr("My photos"); else -> tr("Painted landscapes") }
+    fun kindName(kind: String) = when (kind) { SOLID -> tr("3D landscapes"); ONLINE -> tr("Online photos"); OWN -> tr("My photos"); WALL -> tr("Picture wall"); FILMS -> tr("Film posters"); NORTH -> tr("Northern lights"); else -> tr("Painted landscapes") }
     fun styleName(style: ClockStyle) = when (style) { ClockStyle.LARGE -> tr("Large"); ClockStyle.SMALL -> tr("Small, in the corner"); ClockStyle.NONE -> tr("No clock") }
 }
 
@@ -41,7 +53,7 @@ object Saver {
 class ClockDream : DreamService() {
     private var scenery: Scenery? = null
     override fun onAttachedToWindow() {
-        super.onAttachedToWindow(); Lang.load(this); Clock.load(this); Weather.loadUnit(this)
+        super.onAttachedToWindow(); Where.load(this); Lang.load(this); Clock.load(this); Weather.loadUnit(this)
         isInteractive = false; isFullscreen = true
         scenery = Scenery(this).also { setContentView(it.stage) }
     }
@@ -58,15 +70,15 @@ class PreviewActivity : Activity() {
         super.onCreate(state); Lang.load(this); Clock.load(this); Weather.loadUnit(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-        scenery = Scenery(this); setContentView(scenery.stage); scenery.start()
+        scenery = Scenery(this, true); setContentView(scenery.stage); scenery.start()
     }
     override fun onStop() { super.onStop(); finish() }
     override fun onDestroy() { super.onDestroy(); scenery.end() }
     override fun dispatchKeyEvent(e: KeyEvent): Boolean { if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) finish(); return true }
 }
 
-/** The changing landscapes with the clock. */
-class Scenery(private val c: Context) {
+/** The changing landscapes with the clock. preview: the chosen pictures come first, even on a match day. */
+class Scenery(private val c: Context, private val preview: Boolean = false) {
     val stage = FrameLayout(c).apply { setBackgroundColor(Color.BLACK) }
     private val main = Handler(Looper.getMainLooper())
     private val worker = background()
@@ -75,6 +87,7 @@ class Scenery(private val c: Context) {
     private var weather: Now? = null
     /** The next photo, loaded while the one before is shown. */
     private var waiting: Shot? = null
+    private var nextFilm: FilmShot? = null
 
     private val minute = object : Runnable {
         override fun run() { showTime(); main.postDelayed(this, 60_000 - System.currentTimeMillis() % 60_000) }
@@ -94,26 +107,53 @@ class Scenery(private val c: Context) {
     private val reporter = background()
     private val game = object : Runnable {
         override fun run() {
-            if (!Saver.sport(c)) return
-            reporter.execute { val s = try { report() } catch (e: Exception) { null }; main.post { sport = s; showTime() } }
+            if (!Saver.sport(c) && !Saver.match(c)) return
+            reporter.execute {
+                val l = try { Fan.collect(c) } catch (e: Exception) { emptyList() }
+                val s = if (Saver.sport(c)) try { report(l) } catch (e: Exception) { null } else null
+                val d = if (Saver.match(c)) try { today(l) } catch (e: Exception) { null } else null
+                main.post {
+                    // The page of the match comes when it begins soon, and goes when it is over, without waiting for the next picture.
+                    val shown = stage.getChildAt(stage.childCount - 1) is MatchView; val news = if (d == null) shown else !shown && d.close(System.currentTimeMillis()) && !(preview && count < 2 && SystemClock.uptimeMillis() - began < FIRST_MS)
+                    sport = s; day = d; showTime()
+                    if (news) { main.removeCallbacks(change); change.run() }
+                }
+            }
             main.postDelayed(this, 60_000L)
         }
     }
 
-    private var ended: Score? = null
-    private var endedFor = ""
+    private var day: MatchDay? = null
+    /** Results that will not change any more. */
+    private val ended = HashMap<String, Score>()
+    private fun scoreOf(m: Match) = ended[m.key] ?: Football.score(m)?.also { if (!it.live) ended[m.key] = it }
+    private val hidden get() = c.getSharedPreferences("home", Context.MODE_PRIVATE).getBoolean("hide_score", false)
+
+    /** Blocking. The match that makes this a big day. */
+    private fun today(all: List<Match>): MatchDay? {
+        val now = System.currentTimeMillis(); val prefs = c.getSharedPreferences("home", Context.MODE_PRIVATE)
+        // Debug builds can be shown a match that is on, see MainActivity.
+        val demo = if (c.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0) prefs.getString("demo_match", null) else null
+        val m = if (demo != null) (all.firstOrNull { it.event == (demo == "event") } ?: return null).let { it.copy(start = now + if (demo == "live") -3_600_000L else 5_400_000L, end = now + 7_200_000L, timeKnown = true, live = false, over = false) }
+            else Fan.today(all, now) { it.over || it.key in ended } ?: return null
+        val score = if (m.event || now < m.start || hidden) null else if (demo != null) Score(2, 1, "63'", true) else scoreOf(m)
+        fun badge(home: Boolean) = if (m.event) null else Football.badge(m, home, large = true, light = false)
+        val home = badge(true); val guest = badge(false); val own = MatchDay.colour(m.group)
+        return MatchDay(m, score, hidden, score?.live ?: Fan.playing(m, now) { it.over || it.key in ended }, home, guest, (MatchDay.colour(home) ?: own) to (MatchDay.colour(guest) ?: Artwork.neighbour(own)))
+    }
     /** Blocking. What is on, or comes next within a week. Answers are kept for a while, so this may be asked every minute. */
-    private fun report(): SportLine? {
-        val now = System.currentTimeMillis(); val hidden = c.getSharedPreferences("home", Context.MODE_PRIVATE).getBoolean("hide_score", false)
-        val m = Fan.first(Fan.collect(c), now) { it.over || it.key == endedFor }?.takeIf { it.start - now < 7 * 24 * 3_600_000L } ?: return null
-        val score = if (m.event || now < m.start) null else if (m.key == endedFor) ended else Football.score(m)?.also { if (!it.live) { ended = it; endedFor = m.key } }
+    private fun report(all: List<Match>): SportLine? {
+        val now = System.currentTimeMillis()
+        val m = Fan.first(all, now) { it.over || it.key in ended }?.takeIf { it.start - now < 7 * 24 * 3_600_000L } ?: return null
+        val score = if (m.event || now < m.start) null else scoreOf(m)
         val live = score?.live ?: Fan.playing(m, now) { it.over }
         val state = listOf(if (score != null && !hidden) score.state else if (live) tr("Live") else if (score != null) tr("Finished") else m.day(now), if (m.event && !hidden) m.note else "").filter { it.isNotEmpty() }.joinToString("  ")
         fun badge(home: Boolean) = if (m.event) null else Football.badge(m, home, light = false)
         return SportLine(badge(true), badge(false), if (hidden) m.teams else score?.teams(m) ?: m.teams, state, live)
     }
 
-    fun start() { weather = Weather.last(c); minute.run(); change.run(); forecast.run(); game.run() }
+    private var began = 0L
+    fun start() { began = SystemClock.uptimeMillis(); weather = Weather.last(c); minute.run(); change.run(); forecast.run(); game.run() }
     fun pause() = main.removeCallbacksAndMessages(null)
     fun end() { pause(); stage.removeAllViews(); worker.shutdownNow(); reporter.shutdownNow() }
 
@@ -132,10 +172,11 @@ class Scenery(private val c: Context) {
         v.time = Clock.big(now)
         v.date = listOfNotNull(SimpleDateFormat("EEEE d MMMM", Lang.locale).format(now), weather?.text).joinToString("   ·   ")
         v.forecast = if (Saver.forecast(c)) forecastStrip() else null
-        v.sport = sport
-        v.style = Saver.style(c); v.span = Saver.minutes(c) * 60f
+        v.sport = sport; v.match = day ?: v.match
+        v.moving = Saver.moving(c); v.style = Saver.style(c); v.span = Saver.minutes(c) * 60f
         // Never stands still in one place for hours.
         v.shift = (Calendar.getInstance().get(Calendar.MINUTE) % 9 - 4) * 5f
+        if (!v.moving) v.invalidate()
     }
 
     private fun nextScene() {
@@ -147,9 +188,31 @@ class Scenery(private val c: Context) {
         if (demo) first = p.getInt("demo_place", 0)
         val turn = first + count++
         val mood = if (demo) Mood.of(p.getInt("demo_code", 0), p.getInt("demo_cover", 0)) else weather?.mood ?: Mood()
+        val today = day?.takeIf { it.close(now) || count % 2 == 1 }
+        val morning = Calendar.getInstance().get(Calendar.HOUR_OF_DAY) < 13; val night = ((2 - sun) / 11).toFloat().coerceIn(0f, 1f); val kind = Saver.kind(c)
         worker.execute {
             val font = c.resources.getFont(R.font.outfit); val seed = if (demo) turn + 3 else Random().nextInt()
-            val shot = when (Saver.kind(c)) {
+            val north: () -> SaverView = { NorthView(c, North.tint(sun, morning), seed, font) }
+            fun place(v: () -> SaverView) = main.post { if (!worker.isShutdown) show(v()) }
+            if (today != null) { place { MatchView(c, today, font, night) }; return@execute }
+            when (kind) {
+                Saver.NORTH -> { place(north); return@execute }
+                Saver.WALL -> {
+                    // Nothing there yet: the northern lights fill the time until the first wall is ready.
+                    val wall = SaverWalls.next(c) ?: run { place(north); SaverWalls.prepare(c); SaverWalls.next(c) }
+                    if (wall != null) place { WallView(c, wall.first, wall.second, font, night) }
+                    if (!Thread.currentThread().isInterrupted) SaverWalls.prepare(c)
+                    return@execute
+                }
+                Saver.FILMS -> {
+                    val film = nextFilm ?: (if (turn == first) SaverFilms.kept(c) else null) ?: run { if (turn == first) place(north); SaverFilms.next(c) } ?: SaverFilms.kept(c)
+                    nextFilm = null
+                    place(if (film != null) ({ FilmView(c, film, font, night) }) else north)
+                    if (!Thread.currentThread().isInterrupted) nextFilm = SaverFilms.next(c)
+                    return@execute
+                }
+            }
+            val shot = when (kind) {
                 // At the start the one that was kept from the last time, so that nobody has to wait for the internet.
                 Saver.ONLINE -> waiting ?: (if (turn == first) OnlinePhotos.last(c, Saver.theme(c)) else null) ?: OnlinePhotos.next(c, Saver.theme(c)) ?: OnlinePhotos.last(c, Saver.theme(c))
                 Saver.OWN -> OwnPhotos.next(c, Saver.folder(c))

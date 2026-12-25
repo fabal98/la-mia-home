@@ -158,9 +158,24 @@ object Football {
     /** A whole league has many: only the last ones stay, at most 12 MB. */
     private val badges = object : android.util.LruCache<String, Bitmap>(12 shl 20) { override fun sizeOf(key: String, b: Bitmap) = b.byteCount }
 
+    /** The version of a badge that suits the page first, then the other one. */
+    fun versions(address: String, light: Boolean) = listOf(address.replace("/500/", "/500-dark/"), address).sortedBy { (it == address) != light }.distinct()
+    private fun address(id: String) = "https://a.espncdn.com/i/teamlogos/soccer/500/$id.png"
+
+    /** Blocking. Badges for the wall behind DAZN: the teams that are followed and those they meet, then others of their league. */
+    fun wall(c: Context, matches: List<Match>): List<String> {
+        val own = matches.filter { !it.event && it.app in listOf("", "DAZN") }.flatMap { m -> listOf(m.homeLogo to m.homeId, m.awayLogo to m.awayId) }.mapNotNull { (logo, id) -> logo.ifEmpty { if (id.isEmpty()) null else address(id) } }.distinct()
+        val followed = Following.list(c).filter { it.on && it.league.startsWith("soccer/") }
+        val mine = followed.filter { !it.whole }.map { address(it.id) }
+        if (own.size >= 20) return (mine + own).distinct().take(35)
+        val league = followed.map { it.league }.firstOrNull() ?: "soccer/uefa.champions"
+        val others = try { Sports.teams(Leagues.of(league)!!).map { address(it.id) } } catch (e: Exception) { emptyList() }
+        return (mine + own + others).distinct().take(30)
+    }
+
     /** Blocking. The badge of one side, in its version for dark backgrounds if there is one. Null for races and the like. */
     fun badge(m: Match, home: Boolean, large: Boolean = false, light: Boolean = Look.light): Bitmap? = badge((if (home) m.homeLogo else m.awayLogo).ifEmpty { (if (home) m.homeId else m.awayId).let { if (it.isEmpty() || m.event) "" else "https://a.espncdn.com/i/teamlogos/soccer/500/$it.png" } }, large, light)
-    private fun badge(address: String, large: Boolean, light: Boolean): Bitmap? = if (address.isEmpty()) null else synchronized(badges) { badges.get("$address $large $light") } ?: listOf(address.replace("/500/", "/500-dark/"), address).sortedBy { (it == address) != light }.firstNotNullOfOrNull { a ->
+    private fun badge(address: String, large: Boolean, light: Boolean): Bitmap? = if (address.isEmpty()) null else synchronized(badges) { badges.get("$address $large $light") } ?: versions(address, light).firstNotNullOfOrNull { a ->
         try {
             val con = URL(a).openConnection() as HttpURLConnection
             con.connectTimeout = 8000; con.readTimeout = 8000; con.setRequestProperty("User-Agent", "tv-home-screen/0.3")

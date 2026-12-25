@@ -95,6 +95,20 @@ object Games {
         all.filter { !it.plus } to plus
     } catch (e: Exception) { null }
 
+    /** Small enough for a TV, where the address lets one choose. */
+    fun sized(picture: String) = if ("playstation.com/tachyon/" in picture) picture.substringBefore('?') + "?w=960" else picture
+
+    /** The pictures in each post, a few of each. */
+    fun parsePictures(xml: String): List<List<String>> = xml.split("<item>").drop(1).map { post ->
+        Regex("<img[^>]*?\\ssrc=\"(https://[^\"]+\\.(?:jpe?g|png|webp)[^\"]*)\"").findAll(post).map { sized(it.groupValues[1].replace("&amp;", "&")) }.filter { "ytimg" !in it }.distinctBy { it.substringBefore('?').replace("-scaled.", ".") }.take(4).toList()
+    }.filter { it.isNotEmpty() }
+
+    /** Blocking. Pictures of the last posts of the PlayStation Blog, to choose one of each. */
+    fun playStationPictures(c: Context): List<List<String>> {
+        val land = Lang.code.takeIf { it in listOf("de", "es", "fr", "it") }
+        return listOf("", "?paged=2", "?paged=3").flatMap { page -> try { parsePictures(ask(c, "https://blog.${if (land == null) "" else "$land."}playstation.com/feed/$page", 2 * HOUR)!!) } catch (e: Exception) { emptyList() } }.distinct()
+    }
+
     /** Blocking. Known PS5 games with a fixed day, the best known ones. Null when offline. */
     fun playStationGames(c: Context): List<NewGame>? = try {
         val today = LocalDate.now().withDayOfMonth(1)

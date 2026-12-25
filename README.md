@@ -32,13 +32,14 @@
 
 ## What it does
 
-- **Home screen.** Large app tiles, and a drawn picture in Full HD for each app. A gently moving background is a setting away. A console gets its own tile, in front, while it is switched on.
+- **Home screen.** Large app tiles, with a picture in Full HD behind each app. A console gets its own tile, in front, while it is switched on.
+- **App pictures in your style.** A drawing, soft light in the colour of the app, its large logo, or a slanted wall of what is inside: film posters, games, album covers, club badges, or flags for a VPN. All of them can move gently, or stand still.
 - **Continue watching.** Titles your apps share with the TV, with a large picture, the story and a mark for new episodes. Finished with one? Hold OK to take it out of the row.
 - **Search that knows where things are.** Finds a film or series and says which of your apps has it, in your country or in others. It finishes titles while you type, and has ideas when you do not know what to watch: by kind, from what you are watching, or what is popular in your apps.
 - **Film page.** Poster, story, rating, director and cast, trailer, similar titles, a list of your own, and a button that opens the title in the right app.
 - **Quick settings.** Network, Bluetooth, picture, volume, sleep timer, evening light and VPN in one panel, and a page that explains the remote. You set the hours of the evening light.
 - **HDMI inputs** in the menu, named after what is plugged in, or by you, with a live picture on request.
-- **Screensaver.** A clock in painted landscapes that follow the real weather, the sun and the moon. Or photos: your own, or the best of Wikimedia Commons by theme, from mountains to space. You choose the clock, the forecast, how long a picture stays, and whether the next game or its score is shown.
+- **Screensaver.** A clock in painted landscapes that follow the real weather, the sun and the moon. Or a wall of pictures that glides over the whole screen, one film or series at a time, northern lights, or photos: your own, or the best of Wikimedia Commons by theme. On a match day it can show your team's game in the colours of both clubs. You choose the clock, the forecast, how long a picture stays, and whether pictures move.
 - **Your sport, not only football.** Follow as many teams, leagues, drivers and players as you like: football (men, women and national teams), Formula 1, IndyCar, NASCAR, tennis, NBA, WNBA, NFL, NHL, MLB, rugby, Australian football, golf and UFC.
 - **What is on comes first.** The home screen shows the next or live event with its score. On a big day it turns black and white, with a countdown and your app in front. If you like, a reminder comes up to an hour before, with a button for your app. Messages tell you when something starts, when a goal falls and how it ended.
 - **Pages for everything:** today, a calendar of the next seven days, results and tables. A football match also has line-ups, statistics and scorers.
@@ -64,7 +65,16 @@ These are in the app and can be switched on under Settings, but they are not fin
 
 ## More pictures
 
-**A picture for every app**
+**App pictures in four styles**
+
+| | |
+| --- | --- |
+| ![Picture wall: posters behind Netflix](docs/images/style-wall.webp) | ![Soft light behind Netflix](docs/images/style-light.webp) |
+| ![Large logo of Netflix](docs/images/style-logo.webp) | ![A drawing behind Netflix](docs/images/home-app.webp) |
+
+They move on the TV. [See them move on the website](https://fabal98.github.io/la-mia-home/#p-style).
+
+**A drawing for every app**
 
 | | |
 | --- | --- |
@@ -79,11 +89,13 @@ These are in the app and can be switched on under Settings, but they are not fin
 | ![A goal on the home screen](docs/images/goal.webp) | ![Statistics and line-ups](docs/images/match-details.webp) |
 | ![Calendar of the next seven days](docs/images/calendar.webp) | ![The list of what you follow](docs/images/follow.webp) |
 
-**The screensaver, by hour and weather, or with photos**
+**The screensaver**
 
 | | |
 | --- | --- |
-| ![Lake at sunset](docs/images/screensaver.webp) | ![Northern lights](docs/images/screensaver-north.webp) |
+| ![A wall of film posters behind a large clock](docs/images/saver-wall.webp) | ![One film with its name](docs/images/saver-film.webp) |
+| ![Match day, in the colours of the two clubs](docs/images/saver-match.webp) | ![Moving northern lights](docs/images/saver-lights.webp) |
+| ![Lake at sunset](docs/images/screensaver.webp) | ![Painted landscape with northern lights](docs/images/screensaver-north.webp) |
 | ![Forest in the snow](docs/images/screensaver-snow.webp) | ![Lighthouse at sunset](docs/images/screensaver-sea.webp) |
 | ![A photo from Wikimedia Commons](docs/images/screensaver-photo.webp) | ![Settings of the screensaver](docs/images/screensaver-settings.webp) |
 
@@ -216,13 +228,13 @@ home.team.name=Juventus
 build.folder=/path/to/a/folder
 ```
 
-**`tmdb-key.txt`** holds a free API key from [TMDB](https://www.themoviedb.org/settings/api) on a line of its own. Without it the search still works, but without film pages, large pictures and "where to watch". The key is built into the app, so do not share an APK that you built with it.
+**`tmdb-key.txt`** holds a free API key from [TMDB](https://www.themoviedb.org/settings/api) on a line of its own. Without it the search still works, but without film pages, large pictures, "where to watch", and the walls and the screensaver with films. The key is built into the app, so do not share an APK that you built with it.
 
 You can also type a key in on the TV, under **Settings → Films and series → Film details (TMDB key)**. That one stays on the TV and is in no backup.
 
 **Logos.** Installed apps show their own banner. To use pictures of your own, put them in `app/src/personal/res/drawable-nodpi/` under the names found in `Tile.kt`, such as `logo_ps5.png`.
 
-**Pictures.** The drawings behind the apps are made in [`Artwork.kt`](app/src/main/java/app/tvhome/Artwork.kt), the painted landscapes in [`Painted.kt`](app/src/main/java/app/tvhome/Painted.kt). The 3D ones, still in development, are computed: their scenes are in [`tools/pictures`](tools/pictures) and can be computed again on a Mac.
+**Pictures.** The drawings behind the apps are made in [`Artwork.kt`](app/src/main/java/app/tvhome/Artwork.kt), the other styles and the walls in [`Pictures.kt`](app/src/main/java/app/tvhome/Pictures.kt), how they move in [`Motion.kt`](app/src/main/java/app/tvhome/Motion.kt), the painted landscapes in [`Painted.kt`](app/src/main/java/app/tvhome/Painted.kt). The 3D ones, still in development, are computed: their scenes are in [`tools/pictures`](tools/pictures) and can be computed again on a Mac.
 
 ## Privacy
 
@@ -230,7 +242,9 @@ There is no server, no analytics and no account. The app asks these services dir
 
 | Service | What is sent |
 | --- | --- |
-| TMDB, Cinemeta, Wikidata | Words you search for, titles in "Continue watching", film numbers, your country |
+| TMDB, Cinemeta, Wikidata | Words you search for, titles in "Continue watching", film numbers, your country. For walls of films also which streaming service is meant |
+| Apple's public music charts (only for a wall of album covers) | Your country |
+| YouTube's picture server (only for a wall of trailers) | Nothing about you, only the numbers of the trailers |
 | Open-Meteo | The coordinates of the town for the weather, and the name of a town while you look for one. At the first start the town of the TV's time zone, such as "Paris" |
 | Wikimedia Commons (only with online photos) | Nothing about you, only the names of the pictures |
 | GitHub (once a day, can be turned off under "Look for new versions") | Nothing about you, only the question for the newest version |

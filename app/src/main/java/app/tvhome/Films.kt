@@ -32,14 +32,14 @@ object Films {
     }
 
     /** Films and series from an answer of TMDB, best known first. kind is given for lists that hold only one sort. */
-    fun parseTmdb(json: String, only: String? = null): List<Film> {
+    fun parseTmdb(json: String, only: String? = null, max: Int = MAX): List<Film> {
         val l = JSONObject(json).optJSONArray("results") ?: return emptyList()
         return (0 until l.length()).map(l::getJSONObject).mapNotNull { m ->
             val kind = only ?: m.optString("media_type"); val poster = m.optString("poster_path"); val tv = kind == "tv"
             val name = m.optString(if (tv) "name" else "title")
             if (kind !in listOf("movie", "tv") || name.none { it in '0'..'9' || Character.UnicodeScript.of(it.code) == Character.UnicodeScript.LATIN } || !poster.startsWith("/")) null
             else Film("$kind/${m.getInt("id")}", name, m.optString(if (tv) "first_air_date" else "release_date").take(4), tv, "https://image.tmdb.org/t/p/w342$poster")
-        }.take(MAX)
+        }.take(max)
     }
 
     /** Ideas for the search: a kind of film, by its numbers at TMDB for films and for series. */
@@ -56,6 +56,16 @@ object Films {
         if (!Where.hasKey || which == null) emptyList() else parseTmdb(Where.tmdb("discover/$kind", "language=${Lang.tmdb}&include_adult=false&sort_by=popularity.desc&vote_count.gte=50&$which" +
             if (services.isEmpty()) "" else "&watch_region=$country&with_watch_monetization_types=flatrate&with_watch_providers=" + services.joinToString("%7C") { it.number.toString() }), kind)
     } catch (e: Exception) { emptyList() }
+
+    /** Blocking. What is popular in one service, films and series in turn. */
+    fun wall(s: Service, country: String): List<Film> {
+        if (!Where.hasKey) return emptyList()
+        // In America Prime Video has another number.
+        val number = if (s == Service.PRIME) "${s.number}%7C9" else "${s.number}"
+        fun list(kind: String) = parseTmdb(Where.tmdb("discover/$kind", "language=${Lang.tmdb}&include_adult=false&sort_by=popularity.desc&vote_count.gte=20&watch_region=$country&with_watch_monetization_types=flatrate&with_watch_providers=$number" + if (kind == "tv") "&without_genres=10763,10764,10766,10767" else ""), kind, 20)
+        val films = list("movie"); val series = list("tv")
+        return (0 until maxOf(films.size, series.size)).flatMap { listOfNotNull(films.getOrNull(it), series.getOrNull(it)) }.distinctBy { it.poster }
+    }
 
     /** Blocking. What people who liked this title also liked. */
     fun like(title: String, series: Boolean): List<Film> = try {
@@ -86,6 +96,18 @@ object Films {
     data class Details(val about: String, val length: String?, val kinds: List<String>, val rating: Double, val votes: Int, val makers: List<Person>, val cast: List<Person>,
                        val backdrop: String?, val trailer: String?, val land: String, val age: String, val similar: List<Film>)
 
+    /** The best trailer among the videos of a title: its number at YouTube. */
+    fun parseTrailer(videos: JSONObject?): String? = videos?.optJSONArray("results")?.let { l -> (0 until l.length()).map(l::getJSONObject) }.orEmpty()
+            .filter { it.optString("site") == "YouTube" && it.optString("type") in listOf("Trailer", "Teaser") && Regex("[A-Za-z0-9_-]{6,20}").matches(it.optString("key")) }
+            .sortedBy { (if (it.optString("type") == "Trailer") 0 else 4) + (if (it.optString("iso_639_1") == Lang.code) 0 else 2) + (if (it.optBoolean("official")) 0 else 1) }.firstOrNull()?.optString("key")
+
+    /** Blocking, and fails when offline. The trailers of films that are in the cinema or much talked about. */
+    fun trailers(country: String): List<String> {
+        if (!Where.hasKey) return emptyList()
+        val films = (parseTmdb(Where.tmdb("movie/now_playing", "language=${Lang.tmdb}&region=$country"), "movie", 20) + parseTmdb(Where.tmdb("trending/movie/week", "language=${Lang.tmdb}"), "movie", 20)).distinctBy { it.id }.take(30)
+        return films.atOnce(background(3)) { f -> try { parseTrailer(JSONObject(Where.tmdb("${f.id}/videos", "language=${Lang.tmdb}&include_video_language=${Lang.code},en"))) } catch (e: Exception) { null } }.filterNotNull().distinct()
+    }
+
     fun parseDetails(json: String, country: String = ""): Details {
         val o = JSONObject(json)
         fun <T> list(a: org.json.JSONArray?, pick: (JSONObject) -> T) = a?.let { l -> (0 until l.length()).map { pick(l.getJSONObject(it)) } }.orEmpty()
@@ -97,9 +119,7 @@ object Films {
             else -> null
         }
         val kinds = list(o.optJSONArray("genres")) { it.optString("name") }.filter { it.isNotEmpty() }.take(3)
-        val trailer = list(o.optJSONObject("videos")?.optJSONArray("results")) { it }
-            .filter { it.optString("site") == "YouTube" && it.optString("type") in listOf("Trailer", "Teaser") && Regex("[A-Za-z0-9_-]{6,20}").matches(it.optString("key")) }
-            .sortedBy { (if (it.optString("type") == "Trailer") 0 else 4) + (if (it.optString("iso_639_1") == Lang.code) 0 else 2) + (if (it.optBoolean("official")) 0 else 1) }.firstOrNull()?.optString("key")
+        val trailer = parseTrailer(o.optJSONObject("videos"))
         fun person(p: JSONObject, role: String = "") = Person(p.optString("name"), role, p.optString("profile_path").takeIf { it.startsWith("/") }?.let { "https://image.tmdb.org/t/p/w185$it" })
         val credits = o.optJSONObject("credits")
         val makers = (list(credits?.optJSONArray("crew")) { it }.filter { it.optString("job") == "Director" } + list(o.optJSONArray("created_by")) { it }).map { person(it) }

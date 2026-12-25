@@ -23,6 +23,9 @@ object Dark {
     /** A see-through logo: black and grey lettering becomes white, colours and white parts stay. */
     fun lettering(c: Int): Int = if (Color.alpha(c) == 0 || chroma(c) > 70 || light(c) > 140) c else Color.argb(Color.alpha(c), 244, 245, 248)
 
+    /** The other way round: white lettering becomes dark on a bright page. */
+    fun ink(c: Int): Int = if (c ushr 24 == 0 || chroma(c) > 40 || light(c) < 190) c else (c and (255 shl 24)) or (FACE and 0xFFFFFF)
+
     /** A finished picture on white: white becomes the dark face and grey lettering light, colours stay. */
     fun onWhite(c: Int): Int {
         val keep = ((chroma(c) - 30) / 70f).coerceIn(0f, 1f).let { it * it * (3 - 2 * it) }
@@ -82,6 +85,14 @@ object Dark {
     fun onWhite(b: Bitmap): Bitmap {
         val p = IntArray(b.width * b.height); b.getPixels(p, 0, b.width, 0, 0, b.width, b.height)
         return Bitmap.createBitmap(onWhite(p, b.width, b.height), b.width, b.height, Bitmap.Config.ARGB_8888)
+    }
+
+    /** Without the empty margin that many icons have. */
+    fun trimmed(b: Bitmap): Bitmap {
+        val w = b.width; val h = b.height; val p = IntArray(w * h); b.getPixels(p, 0, w, 0, 0, w, h)
+        var l = w; var t = h; var r = -1; var u = -1
+        for (y in 0 until h) for (x in 0 until w) if (p[y * w + x] ushr 24 > 40) { if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > u) u = y }
+        return if (r < l) b else Bitmap.createBitmap(b, l, t, r - l + 1, u - t + 1)
     }
 
     /** True if the picture's four corners are white. */
