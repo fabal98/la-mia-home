@@ -219,7 +219,7 @@ object Artwork {
             Scene.EQUALIZER -> if (light) R.drawable.scene_equalizer_light else R.drawable.scene_equalizer
             Scene.VINYL -> if (light) R.drawable.scene_vinyl_light else R.drawable.scene_vinyl
             Scene.SHIELD -> if (light) R.drawable.scene_shield_light else R.drawable.scene_shield
-            Scene.OWN -> 0
+            Scene.PAD, Scene.DECK, Scene.OWN -> 0
         }
     }
     /** True for pictures that have a light version of their own, so that nothing has to be turned round. */
@@ -426,7 +426,9 @@ object Artwork {
                 c.dust(rnd, 40, a)
                 val tri = Path().apply { moveTo(0f, -52f); lineTo(50f, 36f); lineTo(-50f, 36f); close() }
                 val cross = Path().apply { moveTo(-38f, -38f); lineTo(38f, 38f); moveTo(38f, -38f); lineTo(-38f, 38f) }
-                fun put(p: Path, x: Float, y: Float, s: Float, turn: Float, tint: Int) {
+                val older = tile.name == "PlayStation 4" // in shades of its blue, to be told from the PlayStation 5
+                fun put(p: Path, x: Float, y: Float, s: Float, turn: Float, tone: Int) {
+                    val tint = if (older) mix(tone, a, .72f) else tone
                     val m = Matrix().apply { postScale(s, s); postRotate(turn); postTranslate(x, y) }
                     c.glass(tube(Path(p).apply { transform(m) }, 25f * s), tint)
                 }
@@ -555,7 +557,7 @@ object Artwork {
                 light(Color.rgb(40, 150, 255), 160)
                 c.glow(560f, 330f, 330f, Color.rgb(40, 150, 255), 120)
                 c.dust(rnd, 40, a)
-                val blue = Color.rgb(48, 156, 250); val y = FY - 8
+                val y = FY - 8; val white = Color.rgb(226, 230, 238); val older = tile.name == "Switch" // the first one with white sides
                 c.save(); c.rotate(-7f, FX, y)
                 fun side(x: Float, tint: Int, stickUp: Boolean) {
                     val left = x < FX; val r = 46f
@@ -564,7 +566,7 @@ object Artwork {
                     c.glass(circle(x, sy, 23f), ink, 1.5f); c.glass(circle(x, sy, 14f), Color.rgb(70, 76, 94), 1.2f)
                     for ((dx, dy) in listOf(Pair(0f, -19f), Pair(19f, 0f), Pair(0f, 19f), Pair(-19f, 0f))) c.glass(circle(x + dx, by + dy, 8.5f), ink, 1.1f)
                 }
-                side(FX - 172, blue, true); side(FX + 172, a, false)
+                side(FX - 172, if (older) white else Color.rgb(48, 156, 250), true); side(FX + 172, if (older) white else a, false)
                 c.glass(rounded(FX, y, 264f, 240f, 9f), Color.rgb(34, 38, 52), 1.7f)
                 // A small landscape on its screen.
                 val view = rounded(FX, y, 236f, 196f, 6f); val l = FX - 118; val t = y - 98
@@ -574,6 +576,47 @@ object Artwork {
                 c.drawPath(polygon(PointF(l, y + 50), PointF(l + 52, y - 4), PointF(l + 90, y + 30), PointF(l + 138, y + 2), PointF(l + 236, y + 60), PointF(l + 236, y + 98), PointF(l, y + 98)), paint { color = Color.rgb(116, 40, 122) })
                 c.drawPath(polygon(PointF(l, y + 76), PointF(l + 60, y + 46), PointF(l + 126, y + 72), PointF(l + 184, y + 40), PointF(l + 236, y + 66), PointF(l + 236, y + 98), PointF(l, y + 98)), paint { color = Color.rgb(50, 22, 78) })
                 c.drawPath(polygon(PointF(l, t), PointF(l + 150, t), PointF(l + 60, t + 196), PointF(l, t + 196)), paint { color = alpha(Color.WHITE, 26) })
+                c.restore(); c.drawPath(view, paint { style = Paint.Style.STROKE; strokeWidth = 1.2f; color = alpha(Color.BLACK, 170) })
+                c.restore()
+            }
+            Scene.PAD -> {
+                light(Color.rgb(24, 176, 160), 160)
+                c.dust(rnd, 40, a)
+                val x = FX; val y = FY + 4; val ink = Color.rgb(30, 36, 40)
+                c.save(); c.rotate(-7f, x, y)
+                c.glass(Path().apply {
+                    moveTo(x - 92, y - 92); cubicTo(x - 44, y - 78, x + 44, y - 78, x + 92, y - 92); cubicTo(x + 150, y - 100, x + 180, y - 40, x + 196, y + 42)
+                    cubicTo(x + 212, y + 120, x + 176, y + 156, x + 138, y + 134); cubicTo(x + 104, y + 114, x + 98, y + 68, x + 58, y + 66); lineTo(x - 58, y + 66)
+                    cubicTo(x - 98, y + 68, x - 104, y + 114, x - 138, y + 134); cubicTo(x - 176, y + 156, x - 212, y + 120, x - 196, y + 42); cubicTo(x - 180, y - 40, x - 150, y - 100, x - 92, y - 92); close()
+                }, a, 2f)
+                fun stick(sx: Float, sy: Float) { c.glass(circle(sx, sy, 32f), ink, 1.6f); c.glass(circle(sx, sy, 20f), Color.rgb(70, 78, 84), 1.3f) }
+                stick(x - 108, y - 30); stick(x + 50, y + 28)
+                c.glass(rounded(x - 50, y + 28, 58f, 20f, 5f).also { it.op(rounded(x - 50, y + 28, 20f, 58f, 5f), Path.Op.UNION) }, ink, 1.5f)
+                for ((dx, dy, tint) in listOf(Triple(0f, -26f, Color.rgb(250, 196, 60)), Triple(26f, 0f, Color.rgb(240, 84, 70)), Triple(0f, 26f, Color.rgb(120, 226, 110)), Triple(-26f, 0f, Color.rgb(74, 150, 250)))) c.glass(circle(x + 110 + dx, y - 30 + dy, 13f), tint, 1.4f)
+                for (dx in listOf(-20f, 20f)) c.glass(rounded(x + dx, y - 34, 20f, 12f, 6f), Color.rgb(226, 236, 230), 1.1f)
+                c.restore()
+            }
+            Scene.DECK -> {
+                light(Color.rgb(150, 84, 240), 160)
+                c.dust(rnd, 40, a)
+                val x = FX; val y = FY - 4; val ink = Color.rgb(30, 34, 46)
+                c.save(); c.rotate(-7f, x, y)
+                c.glass(rounded(x, y, 436f, 186f, 62f), Color.rgb(52, 62, 86), 2f)
+                for (side in listOf(-1f, 1f)) {
+                    c.glass(circle(x + side * 146, y - 46, 21f), ink, 1.5f); c.glass(circle(x + side * 146, y - 46, 13f), Color.rgb(80, 88, 110), 1.2f)
+                    c.glass(rounded(x + side * 160, y + 32, 54f, 54f, 10f), ink, 1.5f)
+                }
+                c.glass(rounded(x - 188, y - 34, 32f, 11f, 3f).also { it.op(rounded(x - 188, y - 34, 11f, 32f, 3f), Path.Op.UNION) }, ink, 1.1f)
+                for ((dx, dy) in listOf(Pair(0f, -13f), Pair(13f, 0f), Pair(0f, 13f), Pair(-13f, 0f))) c.glass(circle(x + 188 + dx, y - 34 + dy, 6.5f), a, 1f)
+                // A small planet on its screen.
+                val view = rounded(x, y, 238f, 150f, 7f); val l = x - 119; val t = y - 75
+                c.save(); c.clipPath(view)
+                c.drawPath(view, paint { shader = LinearGradient(l, t, l + 238, t + 150, intArrayOf(Color.rgb(18, 26, 74), Color.rgb(70, 60, 170), Color.rgb(226, 110, 160)), null, Shader.TileMode.CLAMP) })
+                for (i in 0 until 26) c.drawCircle(l + rnd.nextFloat() * 238, t + rnd.nextFloat() * 110, .7f + rnd.nextFloat() * 1.1f, paint { color = alpha(Color.WHITE, 190) })
+                c.drawCircle(x + 34, y - 6, 34f, paint { shader = RadialGradient(x + 22, y - 20, 58f, Color.rgb(255, 214, 150), Color.rgb(196, 70, 96), Shader.TileMode.CLAMP) })
+                c.save(); c.rotate(-16f, x + 34, y - 6); c.drawOval(x - 24, y - 16, x + 92, y + 6, paint { style = Paint.Style.STROKE; strokeWidth = 4f; color = alpha(Color.rgb(255, 232, 200), 210) }); c.restore()
+                c.drawPath(polygon(PointF(l, y + 52), PointF(l + 70, y + 30), PointF(l + 150, y + 54), PointF(l + 238, y + 34), PointF(l + 238, y + 75), PointF(l, y + 75)), paint { color = Color.rgb(28, 18, 62) })
+                c.drawPath(polygon(PointF(l, t), PointF(l + 140, t), PointF(l + 70, t + 150), PointF(l, t + 150)), paint { color = alpha(Color.WHITE, 24) })
                 c.restore(); c.drawPath(view, paint { style = Paint.Style.STROKE; strokeWidth = 1.2f; color = alpha(Color.BLACK, 170) })
                 c.restore()
             }

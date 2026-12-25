@@ -40,8 +40,9 @@ enum class Glass(val cover: Int, val room: Int) {
         /** How far the picture has to step back, 1 for not at all, so that lettering stays readable on its brightest place (in the light look: its darkest). */
         fun calm(b: Bitmap, g: Glass): Float {
             val p = IntArray(b.width * b.height); b.getPixels(p, 0, b.width, 0, 0, b.width, b.height)
-            val lum = p.map { (Color.red(it) * 299 + Color.green(it) * 587 + Color.blue(it) * 114) / 1000 }
-            return calm(if (Look.light) 255 - lum.min() else lum.max(), Color.alpha(tint(g.cover)), if (Look.light) g.room * .65f else g.room.toFloat())
+            var low = 255; var high = 0 // counted by hand, as it happens while a menu slides in
+            for (c in p) { val l = ((c shr 16 and 255) * 299 + (c shr 8 and 255) * 587 + (c and 255) * 114) / 1000; if (l < low) low = l; if (l > high) high = l }
+            return calm(if (Look.light) 255 - low else high, Color.alpha(tint(g.cover)), if (Look.light) g.room * .65f else g.room.toFloat())
         }
         fun calm(most: Int, cover: Int, room: Float) = minOf(1f, room / ((255 - cover) / 255f) / maxOf(1, most))
 

@@ -60,8 +60,8 @@ class ClockDream : DreamService() {
         isInteractive = false; isFullscreen = true
         scenery = Scenery(this).also { setContentView(it.stage) }
     }
-    override fun onDreamingStarted() { super.onDreamingStarted(); MainActivity.rest(); scenery?.start() }
-    override fun onDreamingStopped() { super.onDreamingStopped(); scenery?.pause() }
+    override fun onDreamingStarted() { super.onDreamingStarted(); Report.saver = true; MainActivity.rest(); scenery?.start() }
+    override fun onDreamingStopped() { super.onDreamingStopped(); Report.saver = false; scenery?.pause() }
     override fun onDetachedFromWindow() { super.onDetachedFromWindow(); scenery?.end(); scenery = null }
 }
 

@@ -33,6 +33,7 @@ class AutoHome : AccessibilityService() {
         override fun onReceive(c: Context, i: Intent) {
             if (i.getStringExtra("reason") != "homekey") return
             if (guest) { guest = false; open() }
+            if (!here) { val before = arrivals; main.postDelayed({ if (arrivals == before) Report.seldom("Home was pressed, but this home screen did not come within 5 s") }, 5_000) }
             // Pressed again while this app was still opening, Google TV stays in front without a new window: look once more.
             main.removeCallbacks(later); main.postDelayed(later, 1_000)
         }
@@ -41,7 +42,7 @@ class AutoHome : AccessibilityService() {
 
     @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag") // there is no such flag before Android 13
     override fun onServiceConnected() {
-        running = this
+        running = this; Report.note("The service for the Home button is on")
         if (!listening) {
             @Suppress("DEPRECATION") val closed = IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)
             // Comes from the system only: since Android 12 no app may send it.
@@ -51,7 +52,7 @@ class AutoHome : AccessibilityService() {
         // After a restart Google TV is on screen before this service can hear of it.
         if (SystemClock.elapsedRealtime() < 4 * 60_000 && !MainActivity.shown) open()
     }
-    override fun onUnbind(i: Intent?): Boolean { running = null; deafen(); return super.onUnbind(i) }
+    override fun onUnbind(i: Intent?): Boolean { running = null; Report.note("The service for the Home button has ended"); deafen(); return super.onUnbind(i) }
     override fun onDestroy() { deafen(); super.onDestroy() }
     private fun deafen() { main.removeCallbacks(later); if (listening) { listening = false; unregisterReceiver(homeKey) } }
     override fun onInterrupt() { }
@@ -65,7 +66,7 @@ class AutoHome : AccessibilityService() {
         when (brake.next(SystemClock.elapsedRealtime())) {
             Brake.Way.OPEN -> open()
             Brake.Way.WAIT -> { main.removeCallbacks(later); main.postDelayed(later, 3_000) }
-            Brake.Way.STOP -> { }
+            Brake.Way.STOP -> Report.seldom("This home screen did not open six times in a row: Google TV is left alone for a while")
         }
     }
 
@@ -80,7 +81,8 @@ class AutoHome : AccessibilityService() {
         var guest = false
         /** Whether this home screen is on show. */
         var here = false
-            set(v) { field = v; if (v) running?.brake?.arrived() }
+            set(v) { field = v; if (v) { arrivals++; running?.brake?.arrived() } }
+        private var arrivals = 0
 
         fun on(c: Context) = Settings.Secure.getString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
             .split(':').any { it.startsWith(c.packageName + "/") && it.endsWith(".AutoHome") }

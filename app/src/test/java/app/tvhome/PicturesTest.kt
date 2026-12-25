@@ -11,8 +11,10 @@ class PicturesTest {
     }
 
     @Test fun everyAppOfOursHasAWallOfItsOwn() {
-        val all = (APPS + CONSOLES).map { Wall.of(it) }
-        assertEquals(Wall.values().toSet(), all.toSet()); assertEquals(all.size, all.distinct().size)
+        val all = APPS.map { Wall.of(it) }
+        assertEquals(Wall.values().toSet(), (all + CONSOLES.mapNotNull { Wall.of(it) }).toSet()); assertEquals(all.size, all.distinct().size)
+        // Consoles of the same maker share theirs, and where no pictures are known it stays soft light.
+        for (t in CONSOLES) assertEquals(t.name, when (t.scene) { Scene.CONSOLE -> Wall.PLAYSTATION; Scene.HANDHELD -> Wall.NINTENDO; else -> null }, Wall.of(t))
         assertNull(Wall.of(Tile("Added", "", Scene.OWN, 0, 0, packages = listOf("some.app"))))
         assertTrue(Wall.NETFLIX.needsKey && Wall.TRAILERS.needsKey && !Wall.BADGES.needsKey && !Wall.FLAGS.needsKey)
     }

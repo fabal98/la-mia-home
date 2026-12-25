@@ -17,8 +17,8 @@ android {
         applicationId = "app.tvhome"
         minSdk = 26
         targetSdk = 36
-        versionCode = 21
-        versionName = "0.21"
+        versionCode = 22
+        versionName = "0.22"
         // The user's own free TMDB key, on a line of its own in tmdb-key.txt. Without it the search does not know which service has a film.
         val key = rootProject.file("tmdb-key.txt").takeIf { it.exists() }?.readLines()?.map { it.trim() }?.firstOrNull { Regex("[A-Za-z0-9._-]{20,400}").matches(it) }.orEmpty()
         buildConfigField("String", "TMDB_KEY", "\"$key\"")
@@ -36,7 +36,7 @@ android {
     buildTypes { release {
         isMinifyEnabled = true
         isShrinkResources = true
-        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+        proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
         signingConfig = signingConfigs.getByName("debug")
     } }
     buildFeatures { buildConfig = true }

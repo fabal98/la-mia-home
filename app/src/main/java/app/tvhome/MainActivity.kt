@@ -14,6 +14,8 @@ import android.net.Uri
 import android.os.*
 import android.provider.Settings
 import android.text.TextUtils
+import android.text.InputType
+import android.view.inputmethod.EditorInfo
 import android.view.*
 import android.view.animation.DecelerateInterpolator
 import android.widget.*
@@ -212,7 +214,7 @@ class MainActivity : Activity() {
         }
         select(0, animate = false)
         cards[0].view.requestFocus()
-        (tiles + CONSOLES).distinct().forEach(::paintArt); loadWalls()
+        (tiles + myConsoles()).distinct().forEach(::paintArt); loadWalls()
         reopenSettings.let { at -> if (at >= 0) { reopenSettings = -1; main.post { if (!isDestroyed) openSettings(at) } } }
         if (first || reopenSetup >= 0) { setup.start(maxOf(0, reopenSetup)); reopenSetup = -1 }
         if (Build.VERSION.SDK_INT >= 33) {
@@ -583,14 +585,14 @@ class MainActivity : Activity() {
     /** False on a box, which has no inputs: then nothing speaks of them. */
     internal val hasPorts get() = inputRows.ifEmpty { readInputs() }.any { it.port.contains("HDMI", true) }
     /** What is on an input, as far as it is known. */
-    private fun portName(r: InputRow) = consoleOn(r)?.name ?: ownName(r) ?: r.title.takeIf { it != r.port } ?: if (prefs.getString("port:" + r.port, null) == Inputs.ELSE) tr("Something else") else null
-    internal fun setupPorts(from: () -> View?) = allPorts().map { r -> Setup.Choice(r.port, if (r.connected == true) tr("On") else "", { portName(r) ?: "" }) { choosePort(r, from) } }
+    private fun portName(r: InputRow) = givenName(r) ?: consoleOn(r)?.name ?: ownName(r) ?: r.title.takeIf { it != r.port } ?: if (prefs.getString("port:" + r.port, null) == Inputs.ELSE) tr("Something else") else null
+    internal fun setupPorts(from: () -> View?) = allPorts().map { r -> Setup.Choice(r.port, if (r.connected == true) tr("On") else "", { portName(r) ?: tr("Choose") }) { choosePort(r, from) } }
 
     private fun allPorts() = inputRows.filter { it.port.contains("HDMI", true) }
 
     /** The ports worth showing: something is on there, or it is known what is plugged in. All of them if that leaves none. */
     private fun ports() = allPorts().let { all -> if (prefs.getBoolean("all_ports", false)) all else
-        all.filter { it.connected == true || consoleOn(it) != null || ownName(it) != null || it.title != it.port }.ifEmpty { all } }
+        all.filter { it.connected == true || consoleOn(it) != null || ownName(it) != null || givenName(it) != null || it.title != it.port }.ifEmpty { all } }
 
     /** The menu from top to bottom, with the ports while they are unfolded. */
     private fun railItems(): List<View> = railTop.filter { it.visibility == View.VISIBLE } + (if (portsOpen()) (0 until portBox.childCount).map(portBox::getChildAt) else emptyList()) + railEnd
@@ -643,7 +645,7 @@ class MainActivity : Activity() {
         hdmiItem.showDot(ports().any { it.connected == true })
         ports().forEachIndexed { i, r ->
             val console = consoleOn(r)
-            val name = console?.name ?: ownName(r) ?: r.title
+            val name = givenName(r) ?: console?.name ?: ownName(r) ?: r.title
             val detail = listOfNotNull(r.port.takeIf { it != name }, if (r.connected == true) tr("On") else null).joinToString("  ·  ")
             val item = RailItem(if (console != null) R.drawable.ic_gamepad else R.drawable.ic_hdmi, name, detail.ifEmpty { null }, on = r.connected == true, inPorts = true) { openInput(r.id) }
             item.setOnLongClickListener { namedPort = i; choosePort(r); true }
@@ -725,7 +727,7 @@ class MainActivity : Activity() {
         val all = tiles.withIndex().sortedBy { it.index != selected }.mapNotNull { (_, t) -> Wall.of(t)?.let { t to it } }.filter { (_, w) -> (Where.hasKey || !w.needsKey) && (w != Wall.BADGES || matchesKnown) && wallsBusy.add(w) }.sortedBy { it.second != Wall.FLAGS }
         if (all.isNotEmpty()) lookups.execute { for ((t, w) in all) {
             val new = !isDestroyed && !Walls.fresh(this, w, land) && Walls.make(this, w, land, games)
-            main.post { wallsBusy -= w; if (new && !isDestroyed) { paintArt(t, again = true); wallMade?.invoke() } }
+            main.post { wallsBusy -= w; if (new && !isDestroyed) { (tiles.filter { Wall.of(it) == w } + t).distinct().forEach { paintArt(it, again = true) }; wallMade?.invoke() } }
         } }
     }
 
@@ -815,13 +817,13 @@ class MainActivity : Activity() {
 
     /** After another style was chosen: new pictures take the place of the old ones, and nothing else on the page changes. */
     private fun repaint() {
-        val shown = (tiles + CONSOLES + programs.mapNotNull(::tileOf)).distinct()
+        val shown = (tiles + myConsoles() + programs.mapNotNull(::tileOf)).distinct()
         art.keys.retainAll(shown.map { it.name }.toSet() + gameArt)
         shown.forEach { paintArt(it, again = true) }; loadWalls()
     }
 
     /** Only what is shown somewhere gets a background: the tiles, and the apps of the titles to continue. */
-    private fun paintArt(tile: Tile) = paintArt(tile, again = false)
+    internal fun paintArt(tile: Tile) = paintArt(tile, again = false)
     private fun paintArt(tile: Tile, again: Boolean) {
         if (painter.isShutdown || tile.name in art && !again) return
         if (!painting.add(tile.name)) { if (again) paintOnceMore += tile.name; return }
@@ -853,7 +855,8 @@ class MainActivity : Activity() {
         c.view.onKey(KeyEvent.KEYCODE_DPAD_UP) { (heroButton() ?: if (matchStrip.visibility == View.VISIBLE) matchStrip else clockBox).requestFocus() }
         c.view.onKey(KeyEvent.KEYCODE_DPAD_DOWN) { programCards.firstOrNull()?.view?.requestFocus() }
         cards.add(c)
-        bind(i)
+        // At the start the logos of the tiles out of sight wait until the page is there: preparing one takes a while.
+        if (front || i < 6) bind(i) else { c.view.contentDescription = tiles[i].name; main.postDelayed({ if (cards.getOrNull(i) === c && i < tiles.size) bind(i) }, 200L + 40 * i) }
         return c.cell
     }
 
@@ -927,11 +930,13 @@ class MainActivity : Activity() {
         c.logo.setImageDrawable(f.picture)
         c.logo.scaleType = if (f.crop) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
         c.logo.setPadding(dp(f.x), dp(f.y), dp(f.x), dp(f.y))
-        c.word.text = f.word
+        c.word.text = f.word; c.word.textSize = Look.size(wordSize(f.word))
         c.word.setTextColor(t.ink)
         outline(c, c.view.hasFocus())
     }
 
+    /** Long names keep some air at both sides, also on the larger tile that is selected. */
+    internal fun wordSize(word: String) = if (word.length > 11) 22f else if (word.length > 9) 25f else 28f
     /** x, y: the room around the picture. */
     internal class Face(val colour: Int, val picture: Drawable?, val crop: Boolean, val x: Int, val y: Int, val word: String)
     internal fun faceOn(t: Tile): Face {
@@ -999,10 +1004,10 @@ class MainActivity : Activity() {
         if (watching >= 0) return showProgram()
         val t = tiles[selected]
         val ready = t.isConsole || installed(t) != null || demo?.contains("apps") == true
-        subtitle.show(if (showsGame()) gameLine(game!!) else if (t.isConsole) listOfNotNull(consoleRow(t)?.port)
+        subtitle.show(if (showsGame()) gameLine(game!!) else if (t.isConsole) listOfNotNull(consoleRow(t)?.let(::givenName), consoleRow(t)?.port)
             else listOf(if (ready && t.scene == Scene.SHIELD) (if (vpnOn) tr("VPN on") else tr("VPN off")) else if (ready) tr(t.subtitle) else tr("Not installed on this TV")))
         // OK on the tile opens an app. Without a button its place stays free, so that the title does not jump from tile to tile.
-        val more = t.isConsole || showsGame()
+        val more = t.news || showsGame()
         val leaving = if (t.isConsole) installButton.hasFocus() else liveButton.hasFocus() || (ready && installButton.hasFocus()) || (!more && moreButton.hasFocus())
         if (leaving) cards[selected].view.requestFocus()
         installButton.visibility = if (t.isConsole || (ready && more)) View.GONE else if (ready) View.INVISIBLE else View.VISIBLE
@@ -1372,6 +1377,12 @@ class MainActivity : Activity() {
     private fun consoleOn(r: InputRow) = Inputs.console(r, prefs.getString("port:" + r.port, null))
     /** What was chosen by hand for something that is not one of the known consoles; null when nothing was. */
     private fun ownName(r: InputRow) = prefs.getString("port:" + r.port, null)?.takeIf { it in Inputs.OTHERS }?.let(Inputs::other)
+    /** Named by hand, whatever it is. */
+    private fun givenName(r: InputRow) = prefs.getString("name:" + r.port, null)?.takeIf { it.isNotEmpty() }
+    /** Those that somebody has here or reads about: only their pictures are kept, as each takes memory. */
+    private fun myConsoles() = CONSOLES.filter { t -> readsAbout(t) || inputRows.any { consoleOn(it) === t } }
+    /** The two that are sold now, and what is connected, unless somebody has chosen. */
+    private fun readsAbout(t: Tile) = t.news && prefs.getBoolean("news:" + t.name, t.name == "PlayStation 5" || t.name == "Switch 2" || inputRows.any { consoleOn(it) === t })
     private fun activeConsoles() = inputRows.filter { it.connected == true }.mapNotNull { r -> consoleOn(r)?.let { it to r } }.distinctBy { it.first }
     internal fun consoleRow(t: Tile) = activeConsoles().firstOrNull { it.first === t }?.second
 
@@ -1392,7 +1403,7 @@ class MainActivity : Activity() {
         if (now == old) return
         val current = tiles[selected]
         val inRow = cards[selected].view.hasFocus() || (watchBox.hasFocus() && now.any { it !in old })
-        tiles.clear(); tiles.addAll(now + orderedApps())
+        tiles.clear(); tiles.addAll(now + orderedApps()); now.filter { it !in old }.forEach(::paintArt)
         val started = now.firstOrNull { it !in old }
         val target = tiles.indexOf(started ?: current).coerceAtLeast(0)
         fillRow()
@@ -1411,7 +1422,30 @@ class MainActivity : Activity() {
         val options = listOf("" to tr("Detected by itself") + (found?.let { ":  $it" } ?: "")) + CONSOLES.map { it.name to it.name } + Inputs.OTHERS.map { it to Inputs.other(it) } + (Inputs.ELSE to tr("Something else"))
         showPanel(r.port, tr("What is connected here?"), options.map { (value, name) ->
             (if (value == current) "$name   ✓" else name) to { prefs.edit().apply { if (value.isEmpty()) remove("port:" + r.port) else putString("port:" + r.port, value) }.apply(); closePanel(); refreshInputs(force = true) }
-        }, maxOf(0, options.indexOfFirst { it.first == current }), back = from)
+        }.toMutableList().apply { add(1, tr("Own name") + (givenName(r)?.let { ":  $it" } ?: "\u2026") to { nameInput(r, from) }) }, options.indexOfFirst { it.first == current }.let { if (it > 0) it + 1 else 0 }, back = from)
+    }
+
+    /** One line to type into, for the panels at the side. kind: flags of InputType. */
+    private fun typingLine(prompt: String, kind: Int, action: Int, words: String = "") = EditText(this).apply {
+        val ground = GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(tone(34, 255, 255, 255)) }
+        textSize = Look.size(18f); typeface = outfit(500); setTextColor(INK); setHintTextColor(tone(150, 255, 255, 255)); hint = prompt; setText(words); setSelection(length()); isSingleLine = true
+        inputType = InputType.TYPE_CLASS_TEXT or kind; imeOptions = action
+        background = ground; setPadding(dp(18), 0, dp(18), 0); minimumHeight = dp(54); minHeight = dp(54)
+        setOnFocusChangeListener { _, f -> ground.setStroke(dp(2), if (f) INK else Color.TRANSPARENT) }
+    }
+
+    /** A name of one's own for an input, such as "Bedroom PC". What is connected stays as it was chosen. */
+    private fun nameInput(r: InputRow, from: () -> View?) {
+        val typing = keyboard(); val field = typingLine(tr("Name"), InputType.TYPE_TEXT_FLAG_CAP_SENTENCES, EditorInfo.IME_ACTION_DONE, givenName(r).orEmpty()).apply { filters += android.text.InputFilter.LengthFilter(24) }
+        fun use(name: String) {
+            typing.hideSoftInputFromWindow(field.windowToken, 0)
+            prefs.edit().apply { if (name.isEmpty()) remove("name:" + r.port) else putString("name:" + r.port, name) }.apply(); closePanel(); refreshInputs(force = true)
+        }
+        fun save() = use(field.text.toString().trim())
+        field.setOnEditorActionListener { _, _, _ -> save(); true }
+        field.setOnClickListener { typing.showSoftInput(field, 0) }
+        showPanel(tr("Own name"), tr("How %s is called in the menu", r.port), listOfNotNull(tr("Save") to ::save, if (givenName(r) != null) tr("Remove the name") to { use("") } else null, tr("Cancel") to { closePanel() }), body = field, slide = false, back = from)
+        field.requestFocus(); field.post { typing.showSoftInput(field, 0) }
     }
 
     /** Opened by holding OK on a tile of the home screen. */
@@ -2022,6 +2056,17 @@ class MainActivity : Activity() {
         settingRows = emptyList(); settingGroups = emptyList(); settingGroup = null
     }
 
+    /** For somebody who wants to say what went wrong: to read, to take a photo of, or to fetch with tools/tv-report.sh. */
+    private fun openReport(from: () -> View?): Unit = showPanel(tr("Problem report"), Report.troubles().let { n -> if (n == 0) tr("No problems in the last 7 days.") else tr("Problems in the last 7 days: %s", "$n") } + "\n\n" +
+        tr("Something does not work? Take a photo of the report and add it to your message at %s. It holds times, technical words and the model of the TV, but no names, places, apps or titles.", "github.com/${Updates.PROJECT}"), listOf(
+        tr("Read it") to {
+            if (!lookups.isShutdown) lookups.execute { val all = Report.text(this); main.post { if (!isDestroyed && panelOpen) {
+                showPanel(tr("Problem report"), "", listOf(tr("Close") to { closePanel() }), body = text(14f, tone(222, 255, 255, 255)).apply { text = all; setLineSpacing(dp(3).toFloat(), 1f) }, slide = false, wide = 620, back = from); panelUp = { openReport(from) }
+            } } }
+        },
+        tr("Delete it") to { showPanel(tr("Delete the report?"), tr("What it says cannot be brought back."), listOf(tr("Delete it") to { Report.clear(); closePanel(); say(tr("The report is empty now")) }, tr("Cancel") to { closePanel() }), start = 1, slide = false, back = from) },
+        tr("Close") to { closePanel() }), back = from)
+
     private fun openHelp(up: (() -> Unit)? = null, from: () -> View?) {
         showPanel(tr("Help"), tr("What the buttons of the remote do"), listOf(tr("Close") to { if (up != null) up() else closePanel() }), body = helpText(), slide = up == null, back = from); panelUp = up
     }
@@ -2050,10 +2095,11 @@ class MainActivity : Activity() {
         val rows = ArrayList<Pair<View, () -> Unit>>(); val groups = ArrayList<View>(); val sheets = ArrayList<ScrollView>()
         val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val sheetBox = FrameLayout(this)
-        lateinit var column: LinearLayout; lateinit var scroll: ScrollView; lateinit var inGroup: ArrayList<View>
+        lateinit var column: LinearLayout; lateinit var scroll: ScrollView; lateinit var inGroup: ArrayList<View>; lateinit var heading: View
+        val fills = ArrayList<() -> Unit>()
 
         fun line(icon: Int, name: String, about: String, value: () -> String = { "" }, on: (() -> Boolean)? = null, shown: () -> Boolean = { true }, click: (View) -> Unit) {
-            val group = groups.last(); val mine = inGroup; val sheet = scroll
+            val group = heading; val mine = inGroup; val sheet = scroll
             val bg = GradientDrawable().apply { cornerRadius = dp(16).toFloat() }
             val image = ImageView(this).apply { setImageResource(icon) }
             val title = text(16f, weight = 500).apply { text = name }
@@ -2096,14 +2142,14 @@ class MainActivity : Activity() {
             column.addView(view, LinearLayout.LayoutParams(-1, dp(62)).apply { bottomMargin = dp(8) })
         }
 
+        /** Its lines are made when it is opened, or a moment after the page is there: all at once would hold up the page. */
         fun group(icon: Int, name: String, lines: () -> Unit) {
-            column = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(50)) }
-            scroll = ScrollView(this).apply {
+            val lineBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0, 0, 0, dp(50)) }
+            val sheet = ScrollView(this).apply {
                 isVerticalScrollBarEnabled = false; isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(dp(30)); overScrollMode = View.OVER_SCROLL_NEVER; isFocusable = false
-                clipToPadding = false; visibility = View.GONE; addView(column) // only the open group is laid out
+                clipToPadding = false; visibility = View.GONE; addView(lineBox) // only the open group is laid out
             }
-            inGroup = ArrayList()
-            val mine = inGroup; val sheet = scroll; val at = groups.size
+            val mine = ArrayList<View>(); val at = groups.size; var filled = false
             val bg = GradientDrawable().apply { cornerRadius = dp(14).toFloat() }
             val image = ImageView(this).apply { setImageResource(icon) }
             val title = text(16f, weight = 500).apply {
@@ -2121,9 +2167,11 @@ class MainActivity : Activity() {
                 val ink = if (f) tone(16, 17, 22) else tone(if (open) 255 else 175, 255, 255, 255)
                 image.setColorFilter(ink); title.setTextColor(ink)
             }
+            fun fill() { if (!filled) { filled = true; column = lineBox; scroll = sheet; inGroup = mine; heading = view; lines() } }
             view.tag = ::paint
             view.setOnFocusChangeListener { _, f ->
                 if (f && settingGroup !== view) {
+                    fill()
                     settingGroup = view
                     sheets.forEach { if (it !== sheet) it.visibility = View.GONE }
                     sheet.visibility = View.VISIBLE; sheet.scrollTo(0, 0); sheet.alpha = 0f; sheet.animate().alpha(1f).setDuration(160)
@@ -2136,10 +2184,9 @@ class MainActivity : Activity() {
             view.onKey(KeyEvent.KEYCODE_DPAD_UP) { groups.getOrNull(at - 1)?.requestFocus() }
             view.onKey(KeyEvent.KEYCODE_DPAD_DOWN) { groups.getOrNull(at + 1)?.requestFocus() }
             paint()
-            groups.add(view); sheets.add(scroll)
+            groups.add(view); sheets.add(sheet); fills.add(::fill)
             names.addView(view, LinearLayout.LayoutParams(-1, dp(45)).apply { bottomMargin = dp(5) })
-            sheetBox.addView(scroll, FrameLayout.LayoutParams(-1, -1))
-            lines()
+            sheetBox.addView(sheet, FrameLayout.LayoutParams(-1, -1))
         }
         /** A small heading between the lines of a long group. */
         fun part(name: String) = column.addView(text(14f, tone(190, 255, 255, 255), 600).apply { text = name }, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(if (column.childCount == 0) 2 else 14); bottomMargin = dp(10); leftMargin = dp(18) })
@@ -2244,12 +2291,12 @@ class MainActivity : Activity() {
                 }) { v -> choosePort(r) { v } }
             }
             part(tr("News and new games"))
-            fun wanted(t: Tile) = prefs.getBoolean("news:" + t.name, true)
-            CONSOLES.forEach { t -> line(R.drawable.ic_gamepad, t.name, "", { tr("Open") }, shown = { wanted(t) }) { v -> pages.console(t) { v } } }
-            line(R.drawable.ic_check, tr("Your consoles"), tr("Which ones you want to read about here"), { CONSOLES.filter(::wanted).joinToString(", ") { it.name }.ifEmpty { tr("Off") } }) { v ->
-                showPanel(tr("Your consoles"), tr("Which ones you want to read about here"), CONSOLES.mapIndexed { i, t ->
-                    t.name to { prefs.edit().putBoolean("news:" + t.name, !wanted(t)).apply(); panelButtons.getOrNull(i)?.let { panelSwitch(it, wanted(t)) }; settingRows.forEach { it.second() } }
-                } + (tr("Done") to { closePanel() }), on = { i -> CONSOLES.getOrNull(i)?.let(::wanted) }) { v }
+            val known = CONSOLES.filter { it.news }; fun wanted(t: Tile) = readsAbout(t)
+            known.forEach { t -> line(R.drawable.ic_gamepad, t.name, "", { tr("Open") }, shown = { wanted(t) }) { v -> pages.console(t) { v } } }
+            line(R.drawable.ic_check, tr("Your consoles"), tr("Which ones you want to read about here"), { known.filter(::wanted).let { l -> if (l.size > 2) "${l.size}" else l.joinToString(", ") { it.name }.ifEmpty { tr("Off") } } }) { v ->
+                showPanel(tr("Your consoles"), tr("Which ones you want to read about here"), known.mapIndexed { i, t ->
+                    t.name to { prefs.edit().putBoolean("news:" + t.name, !wanted(t)).apply(); if (wanted(t)) paintArt(t); panelButtons.getOrNull(i)?.let { panelSwitch(it, wanted(t)) }; settingRows.forEach { it.second() } }
+                } + (tr("Done") to { closePanel() }), on = { i -> known.getOrNull(i)?.let(::wanted) }) { v }
             }
             if (hasPorts) part(tr("More"))
             if (hasPorts) switch(R.drawable.ic_input, tr("Show all inputs"), tr("In the menu, also the empty ones"), "all_ports", false) { fillPorts() }
@@ -2294,6 +2341,7 @@ class MainActivity : Activity() {
                 showPanel(tr("Data sources"), "", listOf(tr("Close") to { closePanel() }), body = text(14f, tone(210, 255, 255, 255)).apply { setLineSpacing(dp(4).toFloat(), 1f)
                     text = tr("Films and series: Cinemeta, Wikidata, TMDB. Where to watch: JustWatch.\nThis product uses the TMDB API but is not endorsed or certified by TMDB.\n\nSport: ESPN\nConsoles: PlayStation.Blog, Wikidata, Nintendo of Europe\nWeather: Open-Meteo.com\nAlbum covers: Apple Music charts\nPhotos of the screensaver: Wikimedia Commons") }) { v }
             }
+            line(R.drawable.ic_info, tr("Problem report"), tr("What went wrong on this TV. It is never sent anywhere"), { tr("Open") }) { v -> openReport { v } }
             switch(R.drawable.ic_refresh, tr("Look for new versions"), tr("Once a day, at GitHub. Nothing is installed by itself."), "updates") { railEnd.showDot(Updates.waiting(this) != null); lookForUpdate() }
             line(R.drawable.ic_home, "La mia Home", tr("Version installed on this TV"), { BuildConfig.VERSION_NAME }) { }
         }
@@ -2309,6 +2357,8 @@ class MainActivity : Activity() {
         allApps.visibility = View.VISIBLE; home.visibility = View.INVISIBLE
         page.alpha = 0f; page.animate().alpha(1f).setDuration(220)
         (groups.getOrNull(at) ?: groups.first()).requestFocus()
+        fun rest(n: Int) { if (settingGroups === groups && n < fills.size) { fills[n](); main.postDelayed({ rest(n + 1) }, 40) } }
+        main.postDelayed({ rest(0) }, 300)
     }
 
     private fun chooseSaver(from: () -> View?) {
@@ -2374,14 +2424,7 @@ class MainActivity : Activity() {
 
     /** Asks for the user's own free key for TMDB, tries it out and keeps it on the TV. */
     internal fun chooseKey(from: () -> View?) {
-        val typing = keyboard()
-        val bg = GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(tone(34, 255, 255, 255)) }
-        val field = EditText(this).apply {
-            textSize = Look.size(16f); setTextColor(INK); setHintTextColor(tone(120, 255, 255, 255)); hint = tr("Key"); isSingleLine = true
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS; typeface = outfit; imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
-            background = bg; setPadding(dp(18), 0, dp(18), 0)
-            setOnFocusChangeListener { _, f -> bg.setStroke(dp(2), if (f) INK else Color.TRANSPARENT) }
-        }
+        val typing = keyboard(); val field = typingLine(tr("Key"), InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS, EditorInfo.IME_ACTION_DONE).apply { textSize = Look.size(16f) }
         fun use(k: String) { Where.setKey(this, k); popular = emptyList(); popularAt = 0; closePanel(); loadWalls() }
         fun answer(line: String) = showPanel(tr("Film details (TMDB key)"), line, listOf(tr("Try again") to { chooseKey(from) }, tr("Cancel") to { closePanel() }), slide = false, back = from)
         fun save() {
@@ -2398,7 +2441,7 @@ class MainActivity : Activity() {
         field.setOnEditorActionListener { _, _, _ -> save(); true }
         field.setOnClickListener { typing.showSoftInput(field, 0) }
         showPanel(tr("Film details (TMDB key)"), tr("It is free: make an account at themoviedb.org, then Settings, API. Easiest to enter with the keyboard of the Google TV app on your phone. It stays on this TV and is only sent to TMDB."),
-            listOfNotNull(tr("Save") to ::save, if (Where.hasOwnKey) tr("Remove the key") to { use("") } else null, tr("Cancel") to { closePanel() }), body = field.apply { minimumHeight = dp(54); minHeight = dp(54) }, back = from)
+            listOfNotNull(tr("Save") to ::save, if (Where.hasOwnKey) tr("Remove the key") to { use("") } else null, tr("Cancel") to { closePanel() }), body = field, back = from)
         field.requestFocus()
     }
 
@@ -2449,14 +2492,7 @@ class MainActivity : Activity() {
 
     /** A panel to type a name into, and then what was found. find: blocking, null without an answer. up: where Back leads. */
     internal fun typeName(title: String, about: String, prompt: String, words: String = "", from: () -> View?, find: (String) -> List<Pair<String, () -> Unit>>?, none: String, some: String, slide: Boolean = true, up: (() -> Unit)? = null, on: (Int) -> Boolean? = { null }) {
-        val typing = getSystemService(INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager
-        val bg = GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(tone(34, 255, 255, 255)) }
-        val field = EditText(this).apply {
-            textSize = Look.size(18f); typeface = outfit; setTextColor(INK); setHintTextColor(tone(120, 255, 255, 255)); hint = prompt; setText(words); setSelection(length()); isSingleLine = true
-            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_CAP_WORDS; imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
-            background = bg; setPadding(dp(18), 0, dp(18), 0)
-            setOnFocusChangeListener { _, f -> bg.setStroke(dp(2), if (f) INK else Color.TRANSPARENT) }
-        }
+        val typing = keyboard(); val field = typingLine(prompt, InputType.TYPE_TEXT_FLAG_CAP_WORDS, EditorInfo.IME_ACTION_SEARCH, words)
         val leave = { if (up != null) up() else closePanel() }
         fun look() {
             val name = field.text.toString().trim(); if (name.length < 2) { field.requestFocus(); return }
@@ -2472,7 +2508,7 @@ class MainActivity : Activity() {
         }
         field.setOnEditorActionListener { _, _, _ -> look(); true }
         field.setOnClickListener { typing.showSoftInput(field, 0) }
-        showPanel(title, about, listOf(tr("Search") to ::look, tr("Cancel") to leave), body = field.apply { minimumHeight = dp(54); minHeight = dp(54) }, slide = slide, back = from)
+        showPanel(title, about, listOf(tr("Search") to ::look, tr("Cancel") to leave), body = field, slide = slide, back = from)
         panelUp = up
         field.requestFocus(); field.post { typing.showSoftInput(field, 0) }
     }
@@ -2734,7 +2770,7 @@ class MainActivity : Activity() {
             textSize = 24f; typeface = outfit(500); setTextColor(INK)
             hint = tr("Films, series, videos or apps"); setHintTextColor(tone(120, 255, 255, 255))
             showSoftInputOnFocus = false // OK opens the keyboard of the TV, for typing with the phone
-            isSingleLine = true; imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH or android.view.inputmethod.EditorInfo.IME_FLAG_NO_EXTRACT_UI
+            isSingleLine = true; imeOptions = EditorInfo.IME_ACTION_SEARCH or EditorInfo.IME_FLAG_NO_EXTRACT_UI
             setPadding(dp(22), 0, dp(22), 0); background = box(false); contentDescription = tr("Search")
             setOnFocusChangeListener { _, f -> background = box(f); if (f) showKeys(true) }
         }

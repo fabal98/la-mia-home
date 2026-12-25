@@ -15,4 +15,7 @@ body:
     attributes: { label: "What did you expect?" }
   - type: input
     id: version
-    attributes: { label: Version of the app, description: "Settings → More → About" }
+    attributes: { label: Version of the app, description: "Settings → About" }
+  - type: textarea
+    id: report
+    attributes: { label: Problem report, description: "Settings → About → Problem report, from version 0.22. A photo of it is enough. It holds no names, places, apps or titles." }

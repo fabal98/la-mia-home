@@ -9,7 +9,7 @@ The pictures of this project show the original logos of apps and consoles. **The
 | Tile | Without a logo file |
 | --- | --- |
 | An app on your TV | The banner that the app brings with it, usually with its logo. If it has none, its icon |
-| PlayStation 5, Switch 2 | The name, as text |
+| Consoles | The name, as text |
 | The style "Large logo" | The icon of the app, large. Soft light for a console |
 
 Everything works without them. If you like it that way, there is nothing to do.
@@ -25,7 +25,11 @@ Everything works without them. If you like it that way, there is nothing to do.
    | App or console | File |
    | --- | --- |
    | PlayStation 5 | `logo_ps5.png` |
+   | PlayStation 4 | `logo_ps4.png` |
    | Switch 2 | `logo_switch2.png` |
+   | Switch | `logo_switch.png` |
+   | Xbox | `logo_xbox.png` |
+   | Steam Deck | `logo_steamdeck.png` |
    | Netflix | `logo_netflix.png` |
    | Crunchyroll | `logo_crunchyroll.png` |
    | Disney+ | `logo_disney.png` |

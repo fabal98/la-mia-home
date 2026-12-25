@@ -22,11 +22,17 @@ class InputsTest {
     @Test fun allConnectedMeansUnknown() {
         assertTrue(Inputs.rows((1..4).map { Port("HW$it", "HDMI $it", state = INPUT_STATE_CONNECTED) }).all { it.connected == null })
     }
+    /** With all ports in use nothing is known about them, except where a device says its name. */
+    @Test fun namedDeviceIsThereInAnyCase() {
+        val all = (1..4).map { Port("HW$it", "HDMI $it", state = INPUT_STATE_CONNECTED) } + Port("HW2/cec", "PlayStation 5", parentId = "HW2", state = INPUT_STATE_CONNECTED)
+        assertEquals(listOf(null, true, null, null), Inputs.rows(all).map { it.connected })
+        assertEquals(false, Inputs.rows(all.dropLast(1) + Port("HW2/cec", "PlayStation 5", parentId = "HW2", state = INPUT_STATE_DISCONNECTED))[1].connected)
+    }
     @Test fun consoles() {
         fun name(r: InputRow, chosen: String? = null) = Inputs.console(r, chosen)?.name
         for (n in 1..4) assertNull(name(InputRow("a", "HDMI $n", "", true)))          // nothing is guessed from the number
         assertEquals("PlayStation 5", name(InputRow("a", "PS5", "HDMI 2", true)))     // its own name wins
-        assertEquals("Switch 2", name(InputRow("a", "Nintendo Switch", "HDMI 4", true)))
+        assertEquals("Switch 2", name(InputRow("a", "Nintendo Switch 2", "HDMI 4", true)))
         assertNull(name(InputRow("a", "Soundbar", "HDMI 2", true)))
         assertNull(name(InputRow("a", "HDMI 3", "", true)))
         assertEquals("PlayStation 5", name(InputRow("a", "HDMI 3", "", true), "PlayStation 5"))

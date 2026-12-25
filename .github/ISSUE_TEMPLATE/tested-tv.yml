@@ -13,7 +13,7 @@ body:
     validations: { required: true }
   - type: input
     id: version
-    attributes: { label: Version of La mia Home, description: "Settings → More → About" }
+    attributes: { label: Version of La mia Home, description: "Settings → About" }
     validations: { required: true }
   - type: dropdown
     id: result

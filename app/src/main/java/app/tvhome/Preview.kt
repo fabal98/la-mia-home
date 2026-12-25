@@ -138,7 +138,7 @@ internal class Preview(private val a: MainActivity) : View(a) {
         }
         r.set(x, y, x + 176, y + 99); shape.color = f.colour; c.drawRoundRect(r, 16f, 16f, shape)
         if (picture != null) place(c, picture, f, x, y)
-        if (f.word.isNotEmpty()) c.words(f.word, x + 88, y + 59, 28f, 700, tiles[first + i].ink, Paint.Align.CENTER, -.02f)
+        if (f.word.isNotEmpty()) c.words(f.word, x + 88, y + 59, a.wordSize(f.word), 700, tiles[first + i].ink, Paint.Align.CENTER, -.02f)
         shape.style = Paint.Style.STROKE; shape.strokeWidth = if (chosen) 2.5f else 1f; shape.color = tone(if (chosen) 235 else 28, 255, 255, 255)
         r.set(x, y, x + 176, y + 99); c.drawRoundRect(r, 16f, 16f, shape); shape.style = Paint.Style.FILL
         c.restore()

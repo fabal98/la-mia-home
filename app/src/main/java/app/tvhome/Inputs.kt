@@ -40,8 +40,9 @@ object Inputs {
         val hdmi = sockets.filter { it.hdmi }
         // Some TVs call every port connected, even empty ones: then the state means nothing.
         val unreliable = hdmi.size > 1 && hdmi.all { it.state == TvInputManager.INPUT_STATE_CONNECTED }
-        fun connected(p: Port) = when {
-            !p.hdmi || unreliable -> null
+        // A device that says its name is really there, whatever is said about the ports.
+        fun connected(p: Port, named: Boolean = false) = when {
+            !p.hdmi || unreliable && !named -> null
             p.state == TvInputManager.INPUT_STATE_CONNECTED -> true
             p.state == TvInputManager.INPUT_STATE_DISCONNECTED -> false
             else -> null // TCL reports "standby" for empty ports too
@@ -53,21 +54,21 @@ object Inputs {
             if (inside.isEmpty()) listOf(InputRow(s.id, given ?: port, if (given != null) port else "", connected(s)))
             else inside.map { d ->
                 val name = d.custom?.trim()?.takeIf { it.isNotEmpty() && it != "null" } ?: given ?: d.label
-                InputRow(d.id, name, port, connected(d.copy(hdmi = true)))
+                InputRow(d.id, name, port, connected(d.copy(hdmi = true), named = true))
             }
         }
     }
 
     /** What can be chosen for an input besides the consoles, as it is stored. */
     const val ELSE = "-"
-    val OTHERS = listOf("Xbox", "PC", "box", "sound", "disc")
+    val OTHERS = listOf("PC", "box", "sound", "disc")
     fun other(name: String) = when (name) { "box" -> tr("TV box"); "sound" -> tr("Receiver or soundbar"); "disc" -> tr("Blu-ray player"); else -> name }
 
     /** Which console is on this input: chosen by hand, else the name it reports. Never guessed: on another TV the same port has something else. */
     fun console(r: InputRow, chosen: String?): Tile? {
         if (chosen != null) return CONSOLES.firstOrNull { it.name == chosen }
         val name = r.title.lowercase().replace(" ", "")
-        return CONSOLES.firstOrNull { c -> c.hdmiNames.any { it in name } }
+        return CONSOLES.flatMap { c -> c.hdmiNames.filter { it in name }.map { c to it.length } }.maxByOrNull { it.second }?.first
     }
 
     private fun manager(c: Context) = c.getSystemService(Context.TV_INPUT_SERVICE) as? TvInputManager
@@ -101,9 +102,9 @@ object Inputs {
     /** Invented inputs for the emulator, which has none. on: names of the consoles that are switched on. */
     fun demo(on: String) = listOf(
         Port("d/HW1", "HDMI 1", custom = "PS5", state = if ("ps5" in on) TvInputManager.INPUT_STATE_CONNECTED else TvInputManager.INPUT_STATE_DISCONNECTED),
-        Port("d/HW2", "HDMI 2", custom = if ("switch" in on) "Nintendo Switch" else null, state = if ("switch" in on) TvInputManager.INPUT_STATE_CONNECTED else TvInputManager.INPUT_STATE_CONNECTED_STANDBY),
-        Port("d/HW3", "HDMI 3", state = TvInputManager.INPUT_STATE_DISCONNECTED),
-        Port("d/HW4", "HDMI 4"),
+        Port("d/HW2", "HDMI 2", custom = if ("switch" in on) "Nintendo Switch 2" else null, state = if ("switch" in on) TvInputManager.INPUT_STATE_CONNECTED else TvInputManager.INPUT_STATE_CONNECTED_STANDBY),
+        Port("d/HW3", "HDMI 3", custom = if ("xbox" in on) "Xbox" else null, state = if ("xbox" in on) TvInputManager.INPUT_STATE_CONNECTED else TvInputManager.INPUT_STATE_DISCONNECTED),
+        Port("d/HW4", "HDMI 4", custom = if ("deck" in on) "Steam Deck" else null, state = if ("deck" in on) TvInputManager.INPUT_STATE_CONNECTED else TvInputManager.INPUT_STATE_CONNECTED_STANDBY),
         Port("d/HW5", "AV", hdmi = false, state = TvInputManager.INPUT_STATE_CONNECTED),
     )
 }

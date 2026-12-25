@@ -19,7 +19,7 @@ data class News(val title: String, val at: Long, val about: String, val picture:
 data class NewGame(val title: String, val date: LocalDate, val about: String, val picture: String, val facts: List<String>)
 
 /**
- * What is new for the consoles. PlayStation: the feed of the PlayStation Blog, and release dates from Wikidata.
+ * What is new for the consoles. PlayStation: the feed of the PlayStation Blog, and release dates from Wikidata, which also knows those for the Xbox.
  * Nintendo: the public list of games of Nintendo of Europe. Nothing about the user or their account is sent or known.
  */
 object Games {
@@ -109,19 +109,26 @@ object Games {
         return listOf("", "?paged=2", "?paged=3").flatMap { page -> try { parsePictures(ask(c, "https://blog.${if (land == null) "" else "$land."}playstation.com/feed/$page", 2 * HOUR)!!) } catch (e: Exception) { emptyList() } }.distinct()
     }
 
-    /** Blocking. Known PS5 games with a fixed day, the best known ones. Null when offline. */
-    fun playStationGames(c: Context): List<NewGame>? = try {
+    /** Blocking. New games for this console. Null when offline. */
+    fun of(c: Context, t: Tile): List<NewGame>? = when (t.name) {
+        "Switch 2" -> nintendoGames(c); "Switch" -> nintendoGames(c, "(nintendoswitch* AND NOT system_type:nintendoswitch2*)")
+        "Xbox" -> knownGames(c, "Q98973368"); "PlayStation 4" -> knownGames(c, "Q5014725"); else -> knownGames(c, "Q63184502")
+    }
+    fun source(t: Tile) = when (t.scene) { Scene.CONSOLE -> "PlayStation.Blog, Wikidata"; Scene.HANDHELD -> "Nintendo of Europe"; else -> "Wikidata" }
+
+    /** Blocking. Known games with a fixed day for a console, by its number in Wikidata, the best known ones. Null when offline. */
+    private fun knownGames(c: Context, console: String): List<NewGame>? = try {
         val today = LocalDate.now().withDayOfMonth(1)
-        val q = """SELECT ?g ?gLabel ?gDescription (MIN(?d) AS ?day) (SAMPLE(?s) AS ?known) WHERE { ?g wdt:P400 wd:Q63184502; p:P577/psv:P577 [ wikibase:timeValue ?d; wikibase:timePrecision 11 ]; wikibase:sitelinks ?s.
+        val q = """SELECT ?g ?gLabel ?gDescription (MIN(?d) AS ?day) (SAMPLE(?s) AS ?known) WHERE { ?g wdt:P400 wd:$console; p:P577/psv:P577 [ wikibase:timeValue ?d; wikibase:timePrecision 11 ]; wikibase:sitelinks ?s.
 FILTER(?d > "${today.minusMonths(1)}T00:00:00Z"^^xsd:dateTime && ?d < "${today.plusMonths(5)}T00:00:00Z"^^xsd:dateTime) SERVICE wikibase:label { bd:serviceParam wikibase:language "${Lang.code},en,mul". } } GROUP BY ?g ?gLabel ?gDescription ORDER BY DESC(?known) LIMIT 30"""
         parseWikidata(ask(c, "https://query.wikidata.org/sparql?query=" + URLEncoder.encode(q, "UTF-8"), 24 * HOUR, "application/sparql-results+json")!!)
     } catch (e: Exception) { null }
 
-    /** Blocking. The best known games for the Switch 2 around today. Null when offline. */
-    fun nintendoGames(c: Context): List<NewGame>? = try {
+    /** Blocking. The best known games for the Switch 2, or another system, around today. Null when offline. */
+    fun nintendoGames(c: Context, system: String = "nintendoswitch2*"): List<NewGame>? = try {
         val today = LocalDate.now()
         val days = "[${today.minusDays(40)}T00:00:00Z TO ${today.plusDays(120)}T00:00:00Z]"
-        parseNintendo(ask(c, "https://searching.nintendo-europe.com/${Lang.code}/select?q=*&fq=" + URLEncoder.encode("type:GAME AND system_type:nintendoswitch2* AND dates_released_dts:$days", "UTF-8") +
+        parseNintendo(ask(c, "https://searching.nintendo-europe.com/${Lang.code}/select?q=*&fq=" + URLEncoder.encode("type:GAME AND system_type:$system AND dates_released_dts:$days", "UTF-8") +
             "&sort=popularity%20asc&rows=24&wt=json", 12 * HOUR)!!, if (Lang.code == "en") "£" else "€")
     } catch (e: Exception) { null }
 

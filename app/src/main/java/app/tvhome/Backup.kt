@@ -86,6 +86,7 @@ class BackupReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         when (i.action) {
             "app.tvhome.SAVE" -> { resultCode = 1; resultData = Base64.encodeToString(Backup.save(c).toByteArray(), Base64.NO_WRAP) }
+            "app.tvhome.REPORT" -> { resultCode = 1; resultData = Base64.encodeToString(Report.text(c).toByteArray(), Base64.NO_WRAP) }
             "app.tvhome.RESTORE" -> {
                 val json = try { String(Base64.decode(i.getStringExtra("settings").orEmpty(), Base64.DEFAULT)) } catch (e: IllegalArgumentException) { "" }
                 val done = Backup.restore(c, json); resultCode = if (done) 1 else 2; resultData = if (done) "restored" else "not a backup of La mia Home"

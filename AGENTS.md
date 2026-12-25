@@ -31,7 +31,8 @@ It is somebody's living room. These rules come from mistakes that were really ma
 
 - **Never guess what is on an HDMI input,** not in the code and not in what you tell the person. "HDMI 2" is a console in one living room and a soundbar in the next. An older version guessed, and showed somebody a console they did not own on that input.
 - The app knows a device only when the device says its name over HDMI, or when the person has chosen it. So **ask what is connected to which input**, and tell them where to enter it: in the setup, step "HDMI inputs", or later under Settings → Consoles and HDMI, or by holding OK on an input in the menu.
-- The choice is made on the TV and kept in the settings, not in the code. `tools/tv-backup.sh` saves it.
+- The choice is made on the TV and kept in the settings, not in the code. `tools/tv-backup.sh` saves it. The same goes for a name of one's own for an input, which changes what is written in the menu, not what the app takes the device for.
+- A Switch 2 may only say "Nintendo Switch". Then the app shows the first Switch until the person chooses "Switch 2".
 - A box or stick (Google TV Streamer, Onn 4K and the like) has no HDMI inputs. The app then shows nothing about them, and the setup has one step less. That is no mistake.
 
 ## Private things
@@ -44,7 +45,7 @@ It is somebody's living room. These rules come from mistakes that were really ma
 ## The code
 
 - Plain Kotlin and Android views, no libraries. Please keep it that way.
-- `MainActivity.kt` holds the home screen, search, film page and settings. `Pages.kt` holds the pages for sport and consoles. The rest is one file per subject: `Tile.kt` (apps), `Films.kt`, `Search.kt`, `Where.kt` (where to watch), `WatchNext.kt`, `Follow.kt` (what somebody follows, and what of it comes first), `Follows.kt` (the panels to choose it), `Sports.kt` (events, results and tables of all sports), `Football.kt` and `MatchInfo.kt` (scores, badges and football matches), `Games.kt` (news and games), `Weather.kt`, `Clock.kt` (24 hours or AM/PM), `ClockFace.kt` (the six clock styles), `Vpn.kt`, `Setup.kt` (questions of the first start), `Updates.kt` (says when there is a newer version), `Keys.kt` (keyboard layouts), `Backup.kt` (settings for `tools/tv-*.sh`), `ClockDream.kt` (screensaver) with `SaverPictures.kt` (picture wall, films, northern lights, match day), `Painted.kt`, `Landscape.kt` (3D) and `Photos.kt`, `Inputs.kt` (HDMI), `Artwork.kt` (backgrounds), `Pictures.kt` (the styles of the backgrounds, and the walls of pictures behind the apps) with `Flags.kt`, `Motion.kt` (how they move) and `Preview.kt` and `SaverPreview.kt` (the small TVs that show a style before it is chosen), `Background.kt` (work beside the screen), `Look.kt` (light and dark), `Glass.kt` (how much shines through the menus at the side).
+- `MainActivity.kt` holds the home screen, search, film page and settings. `Pages.kt` holds the pages for sport and consoles. The rest is one file per subject: `Tile.kt` (apps), `Films.kt`, `Search.kt`, `Where.kt` (where to watch), `WatchNext.kt`, `Follow.kt` (what somebody follows, and what of it comes first), `Follows.kt` (the panels to choose it), `Sports.kt` (events, results and tables of all sports), `Football.kt` and `MatchInfo.kt` (scores, badges and football matches), `Games.kt` (news and games), `Weather.kt`, `Clock.kt` (24 hours or AM/PM), `ClockFace.kt` (the six clock styles), `Vpn.kt`, `Setup.kt` (questions of the first start), `Updates.kt` (says when there is a newer version), `Keys.kt` (keyboard layouts), `Backup.kt` (settings for `tools/tv-*.sh`), `Report.kt` (the problem report), `ClockDream.kt` (screensaver) with `SaverPictures.kt` (picture wall, films, northern lights, match day), `Painted.kt`, `Landscape.kt` (3D) and `Photos.kt`, `Inputs.kt` (HDMI), `Artwork.kt` (backgrounds), `Pictures.kt` (the styles of the backgrounds, and the walls of pictures behind the apps) with `Flags.kt`, `Motion.kt` (how they move) and `Preview.kt` and `SaverPreview.kt` (the small TVs that show a style before it is chosen), `Background.kt` (work beside the screen), `Look.kt` (light and dark), `Glass.kt` (how much shines through the menus at the side).
 - **Texts:** write them in English inside `tr("…")` and add the translation to all six language files. A test fails when one is missing.
 - **Colours:** use `tone(…)` for pages, so that the light look works. Use `Color` only on top of pictures.
 - **Remote:** everything must work with the arrows, OK, Back and Home. Focus must never get lost or stand still.
@@ -63,5 +64,7 @@ Then try it on the emulator with only arrow keys, OK and Back, in the dark and t
 ```bash
 adb shell am start -n app.tvhome/.MainActivity --es demo_inputs ps5,switch,watch,apps,games
 ```
+
+**When something went wrong on a TV,** run `tools/tv-report.sh` first. It changes nothing and shows crashes with file and line, pages that did not answer, low memory and trouble with the Home button. After a restart Android's own log is gone, this one is not. If you write something new into it, keep out names, places, apps, titles, addresses and the messages of errors.
 
 Say clearly what you tested, what you did not, and what only the person can check on the TV.

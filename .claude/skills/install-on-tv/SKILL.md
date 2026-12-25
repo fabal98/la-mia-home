@@ -69,7 +69,9 @@ adb exec-out screencap -p > screenshots/first.png
 
 At the first start the app asks eight short questions, one more on a TV with HDMI inputs and one more when no TMDB key is built in. The person answers with the remote. Help with the step **HDMI inputs**: compare what the TV shows with what they told you in step 2. A name that is there already was reported by the device itself. For the others they press OK on the input and choose. A console gets its own tile only while it is on, and only if the app knows on which input it is.
 
-Skipped, or something was plugged in later: Settings → Consoles and HDMI, or hold OK on the input in the menu.
+Skipped, or something was plugged in later: Settings → Consoles and HDMI, or hold OK on the input in the menu. There they can also give the input a name of their own.
+
+If something does not work later, `tools/tv-report.sh` shows what the app wrote down on the TV.
 
 ## 6. Things to offer, not to do
 

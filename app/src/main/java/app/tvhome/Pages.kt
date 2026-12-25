@@ -444,6 +444,7 @@ internal class Pages(private val a: MainActivity) {
         sportOpen = false
         val sony = t.scene == Scene.CONSOLE
         var news: Pair<List<News>, List<News>>? = null; var games: List<NewGame>? = null; var waiting = if (sony) 2 else 1
+        a.paintArt(t)
         start(back) { page(a.art[t.name]) {
             val on = a.consoleRow(t)
             add(a.Chips().apply { show(if (on != null) listOf(on.port) else listOf(tr("Off|f"))) })
@@ -455,10 +456,10 @@ internal class Pages(private val a: MainActivity) {
                 row("PlayStation Plus", plus.map(::newsCard)); row(tr("News|n"), all.map(::newsCard))
             }
             games?.let { l -> val (out, soon) = Games.split(l, LocalDate.now()); row(tr("Just out"), out.map(::gameCard)); row(tr("Coming soon"), soon.map(::gameCard)) }
-            if (waiting < 2) add(text(12f, tone(120, 255, 255, 255)).apply { text = tr("Data: %s", if (sony) "PlayStation.Blog, Wikidata" else "Nintendo of Europe") }, 24)
+            if (waiting < 2) add(text(12f, tone(120, 255, 255, 255)).apply { text = tr("Data: %s", Games.source(t)) }, 24)
         } }
         if (sony) ask({ if (a.demo?.contains("games") == true) Games.demoNews() else Games.playStationNews(a) }) { news = it; waiting--; build() }
-        ask({ if (a.demo?.contains("games") == true) Games.demoGames() else if (sony) Games.playStationGames(a) else Games.nintendoGames(a) }) { games = it; waiting--; build() }
+        ask({ if (a.demo?.contains("games") == true) Games.demoGames() else Games.of(a, t) }) { games = it; waiting--; build() }
     }
 
     /** A picture with its name below, or only the name when there is no picture. */

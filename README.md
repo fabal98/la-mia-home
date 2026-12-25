@@ -45,7 +45,8 @@
 - **Search that knows where things are.** Finds a film or series and says which of your apps has it, in your country or in others. It finishes titles while you type, and has ideas when you do not know what to watch: by kind, from what you are watching, or what is popular in your apps.
 - **Film page.** Poster, story, rating, director and cast, trailer, similar titles, a list of your own, and a button that opens the title in the right app.
 - **Quick settings.** Network, Bluetooth, picture, volume, sleep timer, evening light and VPN in one panel, and a page that explains the remote. You set the hours of the evening light.
-- **HDMI inputs** in the menu, named after what is plugged in, or by you, with a live picture on request. A box without inputs shows nothing about them.
+- **HDMI inputs** in the menu, named after what is plugged in, with a live picture on request. Hold OK on one to say what it is, or to give it a name of your own, such as "Bedroom PC". A box without inputs shows nothing about them.
+- **Consoles** with a tile and a picture of their own while they are on: PlayStation 5 and 4, Switch 2 and Switch, Xbox and Steam Deck. All but the Steam Deck have a page with new games.
 - **Screensaver.** A clock in painted landscapes that follow the real weather, the sun and the moon. Or a wall of pictures that glides over the whole screen, one film or series at a time, northern lights, or photos: your own, or the best of Wikimedia Commons by theme. On a match day it can show your team's game in the colours of both clubs. You choose the clock, the forecast, how long a picture stays, and whether pictures move.
 - **Your sport, not only football.** Follow as many teams, leagues, drivers and players as you like: football (men, women and national teams), Formula 1, IndyCar, NASCAR, tennis, NBA, WNBA, NFL, NHL, MLB, rugby, Australian football, golf and UFC.
 - **What is on comes first.** The home screen shows the next or live event with its score. On a big day it turns black and white, with a countdown and your app in front. If you like, a reminder comes up to an hour before, with a button for your app. Messages tell you when something starts, when a goal falls and how it ended.
@@ -141,7 +142,7 @@ They move on the TV. [See them move on the website](https://fabal98.github.io/la
 
 This is a young project made for one living room. Please read this before you install it:
 
-- It has been tried on **two real TVs** (TCL 75C89L and TCL QM8 85", both Google TV) and on the Android TV emulator. The [list of tested TVs](TESTED.md) is waiting for yours. On the 75C89L, version 0.20 was installed over 0.19 and kept all settings; the home screen, the menu, the glass quick settings and the settings for consoles were checked, and in 0.18 the Home button and the screensaver. The HDMI step of the setup and the screens for boxes without inputs, new in 0.19, have so far only been seen on the emulator. On other TVs, some things may look or work differently.
+- It has been tried on **two real TVs** (TCL 75C89L and TCL QM8 85", both Google TV) and on the Android TV emulator. The [list of tested TVs](TESTED.md) is waiting for yours. On the 75C89L, version 0.20 was installed over 0.19 and kept all settings; the home screen, the menu, the glass quick settings and the settings for consoles were checked, and in 0.18 the Home button and the screensaver. The HDMI step of the setup and the screens for boxes without inputs, new in 0.19, have so far only been seen on the emulator. The same goes for what is new in 0.22: the problem report, the tiles for Xbox, Steam Deck, PlayStation 4 and Switch, and names of your own for inputs. On other TVs, some things may look or work differently.
 - **How smooth it is:** on that TV, with the same key presses in both, 0.3% of the pictures came late while moving through the apps, and 3.9% on Google TV's own home screen. Moving up and down it was 1.6% and 2.4%. Google TV needs less time for each picture (18 ms, here 24 ms). This was one short test, and the two screens show different things. The app used about 90 to 120 MB of memory, and 104 to 111 MB with its screensaver on.
 - There is **no ready-made app to download** yet. You build it yourself, or [let your AI do it](#let-your-ai-do-it).
 - The translations were made with an AI. Corrections by native speakers are very welcome.
@@ -286,6 +287,8 @@ There is no server, no analytics and no account. The app asks these services dir
 
 Backups made with `tools/tv-backup.sh` stay on your computer, in a folder that Git ignores. The app hands over its settings only to a computer that you have approved for `adb`, not to other apps.
 
+**Something went wrong?** The app keeps a small report on the TV: when it started, crashes, a page that did not answer, too little memory, trouble with the Home button. It holds no names, places, apps, titles or keys, and it is never sent anywhere. Read it under Settings → About → Problem report, or fetch it with `tools/tv-report.sh`.
+
 ## Development
 
 Plain Kotlin and Android views, without libraries in the app. Run the unit tests with `./gradlew testDebugUnitTest`.
@@ -295,6 +298,8 @@ An emulator has no HDMI inputs and shares no titles, so a debug build can invent
 ```bash
 adb shell am start -n app.tvhome/.MainActivity --es demo_inputs ps5,switch,watch,apps,games
 ```
+
+`xbox` and `deck` stand for the other two inputs.
 
 Ideas and help are welcome, see [CONTRIBUTING.md](CONTRIBUTING.md). Next on the list: finish the 3D pictures and the light look, a source for MotoGP and other sports that are still missing, tests on other TVs, and more languages.
 

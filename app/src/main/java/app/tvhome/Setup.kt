@@ -50,7 +50,7 @@ internal class Setup(private val a: MainActivity) {
         3 -> Step(tr("Your apps"), tr("Turn on what should be on the home screen. You can move the apps later by holding OK."), choices = a.setupApps())
         PORTS -> Step(tr("HDMI inputs"), tr("What is connected to the TV? A console gets a tile of its own while it is on. Leave open what you do not know."), choices = a.setupPorts { focused() })
         KEY -> Step(tr("Film details"), tr("With a free key from TMDB you get film pages, posters, and where a film can be watched. No key yet? Just continue: you can add it at any time."), choices = listOf(
-            Choice(tr("Enter the key"), tr("How to get one is explained there"), { if (Where.hasOwnKey) "✓" else "" }) { a.chooseKey { focused() } }))
+            Choice(tr("Enter the key"), tr("Also shows how to get one"), { if (Where.hasOwnKey) "✓" else "" }) { a.chooseKey { focused() } }))
         // The 3D pictures are not finished: only for those who have them already.
         4 -> Pictures.values().filter { it != Pictures.SOLID || it == Artwork.pictures }.let { all -> Step(tr("App pictures"), tr("Choose what you see behind your apps. The small TV shows how it looks."), all.indexOf(Artwork.pictures),
             all.map { p -> Choice(p.title, "", { if (p == Artwork.pictures) "✓" else "" }) { a.choosePictures(p); go(at + 1) } }, Preview(a).let { v -> Small(v, all.map { it.about }, { v.show(all[it]) }, { v.show(Artwork.pictures) }) }) }

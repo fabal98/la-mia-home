@@ -2,7 +2,7 @@ package app.tvhome
 
 import android.graphics.Color
 
-enum class Scene { CONSOLE, HANDHELD, CINEMA, PLAY, ANIME, STARRY, SCREENS, FOOTBALL, EQUALIZER, VINYL, SHIELD, OWN }
+enum class Scene { CONSOLE, HANDHELD, PAD, DECK, CINEMA, PLAY, ANIME, STARRY, SCREENS, FOOTBALL, EQUALIZER, VINYL, SHIELD, OWN }
 
 /**
  * One tile of the home screen: the original logo on a plain face. Without a logo here, an installed app
@@ -18,16 +18,22 @@ class Tile(
     val packages: List<String> = emptyList(),
     /** Name of a picture in app/src/personal/res/drawable-nodpi. Used if it is there. */
     val logo: String = "",
-    /** Consoles only: words in the name the device reports over HDMI. */
+    /** Consoles only: words in the name the device reports over HDMI, small and without spaces. The longest that fits decides. */
     val hdmiNames: List<String> = emptyList(),
 ) {
     val isConsole get() = packages.isEmpty()
+    /** Whether there is a page with new games for this console. */
+    val news get() = isConsole && scene != Scene.DECK
 }
 
 /** A console gets a tile, in front of the apps, while it is on. */
 val CONSOLES = listOf(
     Tile("PlayStation 5", "", Scene.CONSOLE, Color.rgb(46, 116, 255), Color.rgb(0, 70, 184), hdmiNames = listOf("ps5", "playstation"), logo = "logo_ps5"),
-    Tile("Switch 2", "", Scene.HANDHELD, Color.rgb(255, 78, 70), Color.rgb(230, 0, 18), hdmiNames = listOf("switch", "nintendo"), logo = "logo_switch2"),
+    Tile("PlayStation 4", "", Scene.CONSOLE, Color.rgb(58, 104, 226), Color.rgb(0, 48, 135), hdmiNames = listOf("ps4", "playstation4"), logo = "logo_ps4"),
+    Tile("Switch 2", "", Scene.HANDHELD, Color.rgb(255, 78, 70), Color.rgb(230, 0, 18), hdmiNames = listOf("switch2", "nintendoswitch2"), logo = "logo_switch2"),
+    Tile("Switch", "", Scene.HANDHELD, Color.rgb(255, 78, 70), Color.rgb(230, 0, 18), hdmiNames = listOf("switch", "nintendo"), logo = "logo_switch"),
+    Tile("Xbox", "", Scene.PAD, Color.rgb(62, 190, 74), Color.rgb(16, 124, 16), hdmiNames = listOf("xbox"), logo = "logo_xbox"),
+    Tile("Steam Deck", "", Scene.DECK, Color.rgb(84, 150, 226), Color.rgb(27, 40, 56), hdmiNames = listOf("steamdeck"), logo = "logo_steamdeck"),
 )
 
 /** The apps the home screen starts with. On the TV, others can be added, and these removed or moved. */

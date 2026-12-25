@@ -28,6 +28,7 @@
     </queries>
 
     <application
+        android:name=".HomeApp"
         android:allowBackup="false"
         android:banner="@drawable/banner"
         android:icon="@drawable/app_icon"
