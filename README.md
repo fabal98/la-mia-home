@@ -6,11 +6,16 @@
 </p>
 
 <p align="center">
+  <b>No cables, no coding.</b> It goes on your TV over your Wi-Fi, and an AI assistant on your computer does the technical part.<br>
+  <a href="#let-your-ai-do-it"><b>Put it on my TV</b></a>
+</p>
+
+<p align="center">
   <a href="#what-it-does">What it does</a> ·
   <a href="#more-pictures">Pictures</a> ·
-  <a href="#install">Install</a> ·
+  <a href="#let-your-ai-do-it">Put it on my TV</a> ·
+  <a href="#install">Install by hand</a> ·
   <a href="RESTORE.md">Go back</a> ·
-  <a href="#let-your-ai-do-it">Let your AI do it</a> ·
   <a href="#privacy">Privacy</a>
 </p>
 
@@ -134,7 +139,7 @@ This is a young project made for one living room. Please read this before you in
 
 ## Install
 
-**You need** a TV with Google TV or Android TV 8 or later, a computer in the same network, [JDK 17](https://adoptium.net/temurin/releases/?version=17), the Android SDK (platform 36) and `adb`. Not a programmer? [Let your AI do it](#let-your-ai-do-it).
+**You need** a TV with Google TV or Android TV 8 or later, a computer in the same network, [JDK 17](https://adoptium.net/temurin/releases/?version=17), the Android SDK (platform 36) and `adb`. This is the way by hand. Not a programmer? [Let your AI do it](#let-your-ai-do-it).
 
 **1. Connect the TV.** Settings → System → About, and press OK seven times on "Android TV OS build". Then Settings → System → Developer options → Wireless debugging → Pair device with pairing code.
 
@@ -178,7 +183,13 @@ After a new install, `tools/tv-restore.sh mine` brings your own settings back.
 
 ## Let your AI do it
 
-You do not need to know how to code. This project comes with instructions for AI assistants that can work on your computer, such as Claude Code, Codex, Cursor or Gemini CLI. Open the project folder in one of them and paste one of these.
+No cables, no coding. Your computer talks to the TV over your Wi-Fi, and an AI assistant does the technical part. It tells you what to press on the remote, and asks before it changes a setting on your TV.
+
+1. Open an AI assistant that can work on your computer, such as Claude Code, Codex, Cursor or Gemini CLI. A normal AI chat in the browser cannot do this.
+2. Paste one of the texts below. They tell the assistant where the project is and what to read.
+3. Answer its questions.
+
+The computer and the TV have to be in the same network.
 
 **Install it for me**
 
