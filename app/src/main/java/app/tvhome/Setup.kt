@@ -14,13 +14,13 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 
 /**
- * The first start: language, place, keyboard, apps and sport. Every step can be left as it is, and the whole can be skipped.
+ * The first start: language, place, keyboard, apps, their pictures and sport. Every step can be left as it is, and the whole can be skipped.
  * On the left what it is about and how to go on, on the right the choices.
  */
 internal class Setup(private val a: MainActivity) {
     /** One line on the right. Exactly one of value and on is shown. */
     class Choice(val name: String, val about: String, val value: () -> String = { "" }, val on: (() -> Boolean)? = null, val click: () -> Unit)
-    private class Step(val title: String, val about: String, val start: Int = 0, val choices: List<Choice>)
+    private class Step(val title: String, val about: String, val start: Int = 0, val choices: List<Choice>, val pictures: List<Pictures> = emptyList())
 
     val box = FrameLayout(a).apply { visibility = View.GONE }
     val open get() = box.visibility == View.VISIBLE
@@ -44,6 +44,9 @@ internal class Setup(private val a: MainActivity) {
         2 -> Keys.Layout.values().toList().let { all -> Step(tr("Keyboard"), tr("The order of the letters in the search."), all.indexOf(Keys.layout),
             all.map { l -> Choice(l.title, l.rows[0].take(6).uppercase().toList().joinToString(" ") + " \u2026" + l.special.let { if (it.isEmpty()) "" else "    $it" }, { if (l == Keys.layout) "✓" else "" }) { a.setKeyboard(l); go(3) } }) }
         3 -> Step(tr("Your apps"), tr("Turn on what should be on the home screen. You can move the apps later by holding OK."), choices = a.setupApps())
+        // The 3D pictures are not finished: only for those who have them already.
+        4 -> Pictures.values().filter { it != Pictures.SOLID || it == Artwork.pictures }.let { all -> Step(tr("App pictures"), tr("Choose what you see behind your apps. The small TV shows how it looks."), all.indexOf(Artwork.pictures),
+            all.map { p -> Choice(p.title, "", { if (p == Artwork.pictures) "✓" else "" }) { a.choosePictures(p); go(5) } }, all) }
         else -> Step(tr("Your sport"), tr("Follow as many teams, leagues, drivers and players as you like. You see what comes next, scores and results. No sport? Just finish."), choices = Group.values().map { g ->
             Choice(g.title, "", { Following.list(a).filter { Leagues.of(it.league)?.group == g }.let { l -> if (l.size == 1) l[0].name else if (l.isEmpty()) "" else "${l.size}" } }) { a.follows.group(g, null) { focused() } } })
     }
@@ -69,16 +72,20 @@ internal class Setup(private val a: MainActivity) {
         val left = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         left.addView(a.text(14f, tone(170, 255, 255, 255), 500).apply { text = "${n + 1} / $STEPS" })
         left.addView(a.text(40f, weight = 600).apply { text = s.title; maxLines = 2 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        left.addView(a.text(16f, tone(205, 255, 255, 255)).apply { text = s.about; setLineSpacing(dp(4).toFloat(), 1f) }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
-        next = button(if (n == STEPS - 1) tr("Finish") else tr("Continue")) { go(at + 1) }
+        val preview = if (s.pictures.isEmpty()) null else Preview(a).apply { show(Artwork.pictures) }
+        // With a preview the sentence changes with what is selected, in a place that is always as high.
+        val told = a.text(16f, tone(205, 255, 255, 255)).apply { text = s.about; setLineSpacing(dp(4).toFloat(), 1f); if (preview != null) minLines = if (Look.large) 4 else 3 }
+        left.addView(told, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+        next = button(if (n == STEPS - 1) tr("Finish") else tr("Continue"), reached = { if (preview != null) { preview.show(Artwork.pictures); told.text = s.about } }) { go(at + 1) }
         skip = button(tr("Skip the setup"), quiet = true) { a.showPanel(tr("Skip the setup?"), tr("You find the questions again in the settings, under General."), listOf(tr("Go on with the questions") to { a.closePanel() }, tr("Skip the setup") to { a.closePanel(); finish() })) { next } }
         left.addView(next, LinearLayout.LayoutParams(dp(250), dp(54)).apply { topMargin = dp(30) })
         if (n < STEPS - 1) left.addView(skip, LinearLayout.LayoutParams(dp(250), dp(44)).apply { topMargin = dp(26) })
         val note = a.text(14f, tone(160, 255, 255, 255)).apply { text = tr("You can change all of this later in the settings.") }
 
-        val column = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; setPadding(0, dp(48), 0, dp(48)) }
+        val column = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; if (preview == null) setPadding(0, dp(48), 0, dp(48)) else setPadding(0, dp(6), 0, dp(12)) }
         val scroll = ScrollView(a).apply { isVerticalScrollBarEnabled = false; isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(dp(40)); overScrollMode = View.OVER_SCROLL_NEVER; isFocusable = false; addView(column) }
-        val made = s.choices.mapIndexed { i, c -> row(c, i, scroll).also { column.addView(it.first, LinearLayout.LayoutParams(-1, dp(62)).apply { bottomMargin = dp(8) }) } }
+        val made = s.choices.mapIndexed { i, c -> row(c, i, scroll, if (preview == null) 190 else 100) { if (preview != null) { preview.show(s.pictures[i]); told.text = s.pictures[i].about } }
+            .also { column.addView(it.first, LinearLayout.LayoutParams(-1, dp(if (preview == null) 62 else 46)).apply { bottomMargin = dp(if (preview == null) 8 else 6) }) } }
         views = made.map { it.first }; refresh = made.map { it.second }
 
         next.onKeys(right = { views.getOrNull(line)?.requestFocus() }, down = { if (skip.parent != null) skip.requestFocus() })
@@ -87,8 +94,9 @@ internal class Setup(private val a: MainActivity) {
         box.addView(ImageView(a).apply { scaleType = ImageView.ScaleType.FIT_XY; setImageBitmap(Artwork.ambient(Color.rgb(86, 98, 150))); colorFilter = Look.filter }, FrameLayout.LayoutParams(-1, -1))
         box.addView(left, FrameLayout.LayoutParams(dp(350), -2, Gravity.CENTER_VERTICAL).apply { leftMargin = dp(64) })
         box.addView(note, FrameLayout.LayoutParams(dp(350), -2, Gravity.BOTTOM).apply { leftMargin = dp(64); bottomMargin = dp(30) })
-        box.addView(scroll, FrameLayout.LayoutParams(-1, -1).apply { leftMargin = dp(478); rightMargin = dp(48) })
-        for (v in listOf(left, scroll)) { v.alpha = 0f; v.animate().alpha(1f).setDuration(220).setInterpolator(DecelerateInterpolator()) }
+        box.addView(scroll, FrameLayout.LayoutParams(-1, -1).apply { leftMargin = dp(478); rightMargin = dp(48); if (preview != null) topMargin = dp(36 + 244 + 8) })
+        preview?.let { box.addView(it, FrameLayout.LayoutParams(dp(434), dp(244)).apply { leftMargin = dp(478); topMargin = dp(36) }) }
+        for (v in listOfNotNull(left, scroll, preview)) { v.alpha = 0f; v.animate().alpha(1f).setDuration(220).setInterpolator(DecelerateInterpolator()) }
         // "Continue" has the focus, so that OK alone leads through; the choices are one step to the right.
         next.requestFocus()
     }
@@ -97,16 +105,16 @@ internal class Setup(private val a: MainActivity) {
         onKey(KeyEvent.KEYCODE_DPAD_UP, up); onKey(KeyEvent.KEYCODE_DPAD_DOWN, down); onKey(KeyEvent.KEYCODE_DPAD_LEFT, left); onKey(KeyEvent.KEYCODE_DPAD_RIGHT, right)
     }
 
-    private fun button(name: String, quiet: Boolean = false, click: () -> Unit): View {
+    private fun button(name: String, quiet: Boolean = false, reached: () -> Unit = { }, click: () -> Unit): View {
         val bg = GradientDrawable().apply { cornerRadius = dp(16).toFloat() }
         return a.text(if (quiet) 14f else 16f, weight = 500).apply {
             fun paint(f: Boolean) { if (quiet && !f) { bg.setColor(Color.TRANSPARENT); bg.setStroke(0, 0) } else with(a) { bg.glass(f) }; setTextColor(if (f) tone(16, 17, 22) else if (quiet) tone(190, 255, 255, 255) else INK) }
             text = name; maxLines = 1; with(a) { fit(dp(210)) }; gravity = Gravity.CENTER_VERTICAL; background = bg; isFocusable = true; isClickable = true; setPadding(dp(20), 0, dp(20), 0); paint(false)
-            setOnFocusChangeListener { _, f -> paint(f) }; setOnClickListener { click() }
+            setOnFocusChangeListener { _, f -> paint(f); if (f) reached() }; setOnClickListener { click() }
         }
     }
 
-    private fun row(c: Choice, i: Int, scroll: ScrollView): Pair<View, () -> Unit> {
+    private fun row(c: Choice, i: Int, scroll: ScrollView, above: Int, reached: () -> Unit): Pair<View, () -> Unit> {
         val bg = GradientDrawable().apply { cornerRadius = dp(16).toFloat() }
         val title = a.text(16f, weight = 500).apply { text = c.name; maxLines = 1; ellipsize = TextUtils.TruncateAt.END }
         val small = a.text(14f).apply { text = c.about; maxLines = 1; ellipsize = TextUtils.TruncateAt.END; if (c.about.isEmpty()) visibility = View.GONE }
@@ -125,7 +133,7 @@ internal class Setup(private val a: MainActivity) {
             state.text = c.value(); track.setColor(if (yes) Color.rgb(48, 190, 88) else if (f) tone(176, 179, 188) else tone(70, 255, 255, 255)); knob.translationX = if (yes) dp(18).toFloat() else 0f
             view.contentDescription = listOf(c.name, if (c.on == null) c.value() else if (yes) tr("On") else tr("Off")).filter { it.isNotEmpty() }.joinToString(", ")
         }
-        view.setOnFocusChangeListener { _, f -> paint(); if (f) { line = i; scroll.smoothScrollTo(0, if (i == 0) 0 else maxOf(0, view.top - dp(190))) } }
+        view.setOnFocusChangeListener { _, f -> paint(); if (f) { line = i; scroll.smoothScrollTo(0, if (i == 0) 0 else maxOf(0, view.top - dp(above))); reached() } }
         view.setOnClickListener { c.click(); if (open) refresh() }
         view.onKeys(up = { views.getOrNull(i - 1)?.requestFocus() }, down = { views.getOrNull(i + 1)?.requestFocus() }, left = { next.requestFocus() })
         paint()
@@ -143,5 +151,5 @@ internal class Setup(private val a: MainActivity) {
         a.setupDone(guess)
     }
 
-    companion object { const val STEPS = 5 }
+    companion object { const val STEPS = 6 }
 }

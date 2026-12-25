@@ -11,6 +11,10 @@ enum class Pictures {
     DRAWN, SOLID, LIGHT, FILMS, LOGO;
 
     val title get() = when (this) { DRAWN -> tr("Drawings"); SOLID -> tr("3D pictures"); LIGHT -> tr("Soft light"); FILMS -> tr("Picture wall"); LOGO -> tr("Large logo") }
+    val about get() = when (this) {
+        DRAWN -> tr("A drawing for each kind of app."); SOLID -> tr("The same scenes in 3D. Still in development."); LIGHT -> tr("A calm glow in the colour of the app."); LOGO -> tr("The logo of the app in its own light.")
+        FILMS -> if (Where.hasKey) tr("The picture wall shows what belongs to each app: films, games, album covers, teams. Apps that you added get the soft light.") else tr("Walls of films need the free TMDB key, see Films and series.")
+    }
 
     companion object {
         /** The 3D pictures once had a switch of their own, which older backups still have. */

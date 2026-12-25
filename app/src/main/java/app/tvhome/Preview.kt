@@ -1,0 +1,120 @@
+package app.tvhome
+
+import android.animation.ValueAnimator
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Outline
+import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffColorFilter
+import android.graphics.RectF
+import android.graphics.drawable.Drawable
+import android.view.View
+import android.view.ViewOutlineProvider
+import java.util.Date
+
+/**
+ * A small TV with the home screen of this TV on it: its own apps, in front of the pictures that are about to be chosen.
+ * Everything is measured as on the home screen, which is 960 wide.
+ */
+internal class Preview(private val a: MainActivity) : View(a) {
+    private val tiles = a.homeTiles()
+    /** The first app whose wall can be shown, so that all styles are seen behind the same one. The badges wait for the matches. */
+    private val at = tiles.indexOfFirst { t -> Wall.of(t).let { it != null && it != Wall.BADGES && (Where.hasKey || !it.needsKey) } }.coerceAtLeast(0)
+    private val tile = tiles.getOrNull(at)
+    private val faces by lazy { tiles.drop(maxOf(0, at - 1)).take(6).map { t -> a.faceOn(t).let { f -> f to f.picture?.let { it.constantState?.newDrawable(resources) ?: it } } } }
+    private val first = maxOf(0, at - 1)
+    private val icons by lazy { listOf(R.drawable.ic_home to 54f, R.drawable.ic_search to 101f, R.drawable.ic_apps to 149f, R.drawable.ic_input to 197f, R.drawable.ic_settings to 487f).map { (id, y) -> a.getDrawable(id)!!.mutate().apply { setTint(tone(if (id == R.drawable.ic_home) 255 else 170, 255, 255, 255)); setBounds(24, (y - 10).toInt(), 44, (y + 10).toInt()) } } }
+    private val halo = Artwork.halo(88, 50, 17, 8f)
+
+    private val made = HashMap<Pictures, Bitmap>()
+    private var wanted: Pictures? = null
+    private var now: Bitmap? = null
+    private var old: Bitmap? = null
+    private var fade = 1f
+    private val fading = ValueAnimator.ofFloat(0f, 1f).apply { duration = 240; addUpdateListener { fade = it.animatedValue as Float; invalidate() } }
+
+    init {
+        outlineProvider = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) = o.setRoundRect(0, 0, v.width, v.height, a.dp(16).toFloat()) }
+        clipToOutline = true; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+    }
+
+    fun show(style: Pictures) {
+        if (style == wanted) return
+        wanted = style; made[style]?.let(::put) ?: load(style)
+    }
+
+    private fun load(style: Pictures) {
+        val t = tile ?: return
+        if (a.quiet.isShutdown) return
+        a.quiet.execute {
+            // Somebody who runs through the list does not wait for what was passed.
+            if (style != wanted) return@execute
+            val b = try { a.drawing(t, SIZE, style).let { big -> Artwork.backdrop(big, sharp = SIZE, turn = !Artwork.hasLight(t, style), corner = !Artwork.ownCorner(style)).also { big.recycle() } } } catch (e: Exception) { return@execute }
+            val missing = style == Pictures.FILMS && !a.hasWall(t)
+            a.main.post { if (isAttachedToWindow) { made[style] = b; if (style == wanted) put(b); if (missing) a.makeWall(t) } }
+        }
+    }
+
+    private fun put(b: Bitmap) { if (b === now) return; old = now; now = b; if (old == null) { fade = 1f; invalidate() } else fading.start() }
+
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); a.wallMade = { made.remove(Pictures.FILMS); if (wanted == Pictures.FILMS) load(Pictures.FILMS) } }
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); fading.cancel(); a.wallMade = null; made.clear(); old = null; now = null; wanted = null }
+
+    private val pic = Paint(Paint.FILTER_BITMAP_FLAG)
+    private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { fontFeatureSettings = "'liga' 0" }
+    private val shape = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val r = RectF()
+    private val path = Path()
+
+    private fun Canvas.words(s: String, x: Float, y: Float, size: Float, weight: Int, colour: Int = INK, side: Paint.Align = Paint.Align.LEFT, spacing: Float = 0f) {
+        pen.textSize = Look.size(size); pen.typeface = a.outfit(weight); pen.color = colour; pen.textAlign = side; pen.letterSpacing = spacing; drawText(s, x, y, pen)
+    }
+
+    override fun onDraw(c: Canvas) {
+        c.drawColor(Artwork.base)
+        c.save(); c.scale(width / 960f, height / 540f)
+        r.set(0f, 0f, 960f, 540f)
+        old?.takeIf { fade < 1f }?.let { pic.alpha = 255; c.drawBitmap(it, null, r, pic) }
+        now?.let { pic.alpha = (255 * fade).toInt(); c.drawBitmap(it, null, r, pic) }
+        icons.forEach { it.draw(c) }
+        val date = Date()
+        c.words(Clock.big(date), 912f, 92f, 62f, 200, side = Paint.Align.RIGHT, spacing = -.02f)
+        c.words(java.text.SimpleDateFormat("EEEE d MMMM", Lang.locale).format(date), 912f, 126f, 14f, 400, tone(215, 255, 255, 255), Paint.Align.RIGHT)
+        tile?.let { t -> c.words(t.name, 104f, 224f, if (t.name.length <= 14) 48f else 36f, 600, spacing = -.025f) }
+        c.save(); c.clipRect(68f, 0f, 960f, 540f)
+        faces.indices.filter { first + it != at }.plus(at - first).forEach { i -> if (i in faces.indices) card(c, i, first + i == at) }
+        c.restore(); c.restore()
+        shape.style = Paint.Style.STROKE; shape.strokeWidth = a.dp(2).toFloat(); shape.color = tone(70, 255, 255, 255)
+        val round = a.dp(16).toFloat(); c.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), round, round, shape); shape.style = Paint.Style.FILL
+    }
+
+    private fun card(c: Canvas, i: Int, chosen: Boolean) {
+        val (f, picture) = faces[i]; val x = 104f + 194 * i; val y = 395f
+        c.save()
+        if (chosen) {
+            c.scale(1.1f, 1.1f, x + 88, y + 49.5f)
+            pic.alpha = 255; pic.colorFilter = PorterDuffColorFilter(Artwork.mix(tiles[at].accent, Color.WHITE, .12f), PorterDuff.Mode.SRC_IN)
+            r.set(x - 34, y - 34, x + 210, y + 133); c.drawBitmap(halo, null, r, pic); pic.colorFilter = null
+        }
+        r.set(x, y, x + 176, y + 99); shape.color = f.colour; c.drawRoundRect(r, 16f, 16f, shape)
+        if (picture != null) place(c, picture, f, x, y)
+        if (f.word.isNotEmpty()) c.words(f.word, x + 88, y + 59, 28f, 700, tiles[first + i].ink, Paint.Align.CENTER, -.02f)
+        shape.style = Paint.Style.STROKE; shape.strokeWidth = if (chosen) 2.5f else 1f; shape.color = tone(if (chosen) 235 else 28, 255, 255, 255)
+        r.set(x, y, x + 176, y + 99); c.drawRoundRect(r, 16f, 16f, shape); shape.style = Paint.Style.FILL
+        c.restore()
+    }
+
+    private fun place(c: Canvas, d: Drawable, f: MainActivity.Face, x: Float, y: Float) {
+        val w = 176f - 2 * f.x; val h = 99f - 2 * f.y; val dw = d.intrinsicWidth.coerceAtLeast(1); val dh = d.intrinsicHeight.coerceAtLeast(1)
+        val k = if (f.crop) maxOf(w / dw, h / dh) else minOf(w / dw, h / dh)
+        c.save(); path.rewind(); path.addRoundRect(x, y, x + 176, y + 99, 16f, 16f, Path.Direction.CW); c.clipPath(path)
+        // Drawn in its own size, as the edges of a drawable are whole numbers.
+        c.translate(x + 88 - dw * k / 2, y + 49.5f - dh * k / 2); c.scale(k, k); d.setBounds(0, 0, dw, dh); d.draw(c); c.restore()
+    }
+
+    /** Of the size at which backgrounds are drawn: a little more than what the preview shows on a Full HD page. */
+    private companion object { const val SIZE = .8f }
+}

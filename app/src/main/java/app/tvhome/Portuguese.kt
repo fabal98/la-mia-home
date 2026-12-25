@@ -90,6 +90,7 @@ val PORTUGUESE = mapOf(
     "Choose apps" to "Escolher as apps",
     "Choose one first" to "Escolha primeiro uma",
     "Choose one to turn parts of it on or off." to "Escolha um para ativar ou desativar partes dele.",
+    "Choose what you see behind your apps. The small TV shows how it looks." to "Escolha o que se vê atrás das suas apps. A pequena TV mostra como fica.",
     "Cities" to "Cidades",
     "Clear" to "Limpar",
     "Clock" to "Relógio",

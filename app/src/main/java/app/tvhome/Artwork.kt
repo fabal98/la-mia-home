@@ -204,8 +204,8 @@ object Artwork {
     /** Set once at the start; scenes computed in 3D (see tools/pictures) come with the app. */
     var resources: android.content.res.Resources? = null
     @Volatile var pictures = Pictures.DRAWN
-    private fun computed(scene: Scene): Int {
-        if (pictures != Pictures.SOLID) return 0
+    private fun computed(scene: Scene, style: Pictures): Int {
+        if (style != Pictures.SOLID) return 0
         val light = Look.light
         return when (scene) {
             Scene.CONSOLE -> if (light) R.drawable.scene_console_light else R.drawable.scene_console
@@ -223,7 +223,7 @@ object Artwork {
         }
     }
     /** True for pictures that have a light version of their own, so that nothing has to be turned round. */
-    fun hasLight(tile: Tile) = ownCorner || computed(tile.scene) != 0
+    fun hasLight(tile: Tile, style: Pictures = pictures) = ownCorner(style) || computed(tile.scene, style) != 0
 
     internal val base get() = if (Look.light) Color.rgb(243, 244, 248) else Color.rgb(8, 9, 12)
 
@@ -252,7 +252,8 @@ object Artwork {
     fun ribbon(accent: Int) = Cloud(980f, 250f, 520f, 95f, -32f, mix(mix(accent, neighbour(accent), .5f), Color.WHITE, .18f), if (Look.light) 60 else 105)
 
     /** The three quiet styles leave room for the clock themselves: softly, so that no edge shows in the light and no logo turns grey. */
-    val ownCorner get() = pictures == Pictures.LIGHT || pictures == Pictures.FILMS || pictures == Pictures.LOGO
+    val ownCorner get() = ownCorner(pictures)
+    fun ownCorner(style: Pictures) = style == Pictures.LIGHT || style == Pictures.FILMS || style == Pictures.LOGO
     private fun Canvas.corner(a: Int, r: Float) = drawRect(0f, 0f, W.toFloat(), H.toFloat(), paint {
         shader = RadialGradient(W - 90f, 90f, r, intArrayOf(alpha(base, a), alpha(base, (a * .92f).toInt()), alpha(base, (a * .5f).toInt()), alpha(base, (a * .14f).toInt()), alpha(base, 0)), floatArrayOf(0f, .3f, .6f, .82f, 1f), Shader.TileMode.CLAMP) })
 
@@ -402,8 +403,8 @@ object Artwork {
     /** A finished wall in the size that is wanted. */
     fun wall(full: Bitmap, k: Float): Bitmap = if (full.width == (W * k).toInt()) full.also { grain(it, Random(5)) } else page(k).also { Canvas(it).drawBitmap(full, null, Rect(0, 0, it.width, it.height), paint { isFilterBitmap = true }); full.recycle(); grain(it, Random(5)) }
 
-    fun draw(tile: Tile, k: Float = 1f): Bitmap {
-        val ready = computed(tile.scene)
+    fun draw(tile: Tile, k: Float = 1f, pictures: Pictures = Artwork.pictures): Bitmap {
+        val ready = computed(tile.scene, pictures)
         if (ready != 0) resources?.let { r -> BitmapFactory.decodeResource(r, ready, BitmapFactory.Options().apply { inScaled = false; inMutable = true }) }?.let { full ->
             if (full.width == (W * k).toInt() && full.isMutable) { grain(full, Random(5)); return full }
             return page(k).also { Canvas(it).drawBitmap(full, null, Rect(0, 0, it.width, it.height), Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG)); full.recycle(); grain(it, Random(5)) }

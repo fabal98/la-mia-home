@@ -93,6 +93,7 @@ val ITALIAN = mapOf(
     "Choose apps" to "Scegli le app",
     "Choose one first" to "Scegline prima una",
     "Choose one to turn parts of it on or off." to "Scegline uno per attivare o disattivare le sue parti.",
+    "Choose what you see behind your apps. The small TV shows how it looks." to "Scegli cosa si vede dietro le tue app. La piccola TV mostra il risultato.",
     "Cities" to "Città",
     "Clear" to "Cancella",
     "Clock" to "Orologio",

@@ -52,7 +52,7 @@
 - **Pages for everything:** today, a calendar of the next seven days, results and tables. A football match also has line-ups, statistics and scorers.
 - **Every part can be switched off,** for each team or league on its own. Watching later? Hide all results.
 - **What is new for your console.** News and the games of PlayStation Plus, what is just out and what comes next, for PlayStation 5 and Nintendo Switch.
-- **A short setup at the first start:** language, place, keyboard, apps and sport, in five questions. You can skip it.
+- **A short setup at the first start:** language, place, keyboard, apps, their pictures and sport, in six questions. A small TV shows how each style of picture looks with your own apps. You can skip it.
 - **Your way.** Larger lettering for those who sit far away, 24 hours or AM/PM, Celsius or Fahrenheit, the town for the weather, and the VPN app you use.
 - **In seven languages:** English, Deutsch, Español, Français, Italiano, Nederlands, Português.
 

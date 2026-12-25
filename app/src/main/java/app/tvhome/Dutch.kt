@@ -90,6 +90,7 @@ val DUTCH = mapOf(
     "Choose apps" to "Apps kiezen",
     "Choose one first" to "Kies er eerst een",
     "Choose one to turn parts of it on or off." to "Kies er een om onderdelen aan of uit te zetten.",
+    "Choose what you see behind your apps. The small TV shows how it looks." to "Kies wat er achter je apps te zien is. De kleine tv laat zien hoe het eruitziet.",
     "Cities" to "Steden",
     "Clear" to "Wissen",
     "Clock" to "Klok",
