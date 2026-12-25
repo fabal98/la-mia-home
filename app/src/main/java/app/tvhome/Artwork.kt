@@ -154,6 +154,12 @@ object Artwork {
         val r = b.width * .2f; Canvas(it).drawRoundRect(0f, 0f, b.width.toFloat(), b.height.toFloat(), r, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) })
     }
 
+    /** A picture of one's own over the whole page. What is too high is cut off, a little more at the bottom than at the top. */
+    fun photo(b: Bitmap, k: Float): Bitmap = page(k).also {
+        val z = maxOf(it.width / b.width.toFloat(), it.height / b.height.toFloat()); val x = (it.width - b.width * z) / 2; val y = (it.height - b.height * z) * .35f
+        Canvas(it).drawBitmap(b, null, RectF(x, y, x + b.width * z, y + b.height * z), Paint(Paint.FILTER_BITMAP_FLAG or Paint.DITHER_FLAG))
+    }
+
     /** Quiet page background: a wide glow of one colour from the top right. Small, as it is only soft light. */
     fun ambient(c: Int): Bitmap = Bitmap.createBitmap(480, 270, Bitmap.Config.ARGB_8888).also { b ->
         Canvas(b).apply {
@@ -209,7 +215,7 @@ object Artwork {
             Scene.EQUALIZER -> if (light) R.drawable.scene_equalizer_light else R.drawable.scene_equalizer
             Scene.VINYL -> if (light) R.drawable.scene_vinyl_light else R.drawable.scene_vinyl
             Scene.SHIELD -> if (light) R.drawable.scene_shield_light else R.drawable.scene_shield
-            Scene.PAD, Scene.DECK, Scene.OWN, Scene.LIGHT -> 0
+            Scene.PAD, Scene.DECK, Scene.OWN, Scene.LIGHT, Scene.PHOTO -> 0
         }
     }
     /** True for pictures that have a light version of their own, so that nothing has to be turned round. */
@@ -610,7 +616,7 @@ object Artwork {
                 c.restore(); c.drawPath(view, paint { style = Paint.Style.STROKE; strokeWidth = 1.2f; color = alpha(Color.BLACK, 170) })
                 c.restore()
             }
-            Scene.OWN, Scene.LIGHT -> light(a)
+            Scene.OWN, Scene.LIGHT, Scene.PHOTO -> light(a)
             Scene.SHIELD -> {
                 light(Color.rgb(30, 190, 255))
                 val x = FX; val y = FY - 8

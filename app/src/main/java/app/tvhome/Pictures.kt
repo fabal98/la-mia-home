@@ -26,17 +26,17 @@ enum class Pictures {
 
 /** What a wall is made of. w, h: the shape of its tiles. days: how long it stays. */
 enum class Wall(val w: Float = 176f, val h: Float = 264f, val days: Int = 3) {
-    NETFLIX, DISNEY, PRIME, CRUNCHYROLL, TRAILERS(256f, 144f), PLAYSTATION(256f, 144f), NINTENDO(256f, 144f), BADGES(190f, 190f, 1), ALBUMS(200f, 200f), SONGS(200f, 200f), FLAGS(240f, 160f, 365);
+    NETFLIX, DISNEY, PRIME, CRUNCHYROLL, CINEMA, TRAILERS(256f, 144f), PLAYSTATION(256f, 144f), NINTENDO(256f, 144f), BADGES(190f, 190f, 1), ALBUMS(200f, 200f), SONGS(200f, 200f), FLAGS(240f, 160f, 365);
 
     val service get() = Service.values().firstOrNull { it.name == name }
     /** Films are only known with a key for TMDB. */
-    val needsKey get() = service != null || this == TRAILERS
+    val needsKey get() = service != null || this == CINEMA || this == TRAILERS
 
     companion object {
         /** Null for apps that somebody added: nothing is known about them. */
         fun of(t: Tile): Wall? = if (t.dress.scene != null) when (t.scene) {
             // Somebody chose what the app is about.
-            Scene.CINEMA, Scene.PLAY -> TRAILERS; Scene.ANIME -> CRUNCHYROLL; Scene.FOOTBALL -> BADGES; Scene.EQUALIZER -> ALBUMS; Scene.VINYL -> SONGS; Scene.SHIELD -> FLAGS; else -> null
+            Scene.CINEMA -> CINEMA; Scene.PLAY -> TRAILERS; Scene.ANIME -> CRUNCHYROLL; Scene.FOOTBALL -> BADGES; Scene.EQUALIZER -> ALBUMS; Scene.VINYL -> SONGS; Scene.SHIELD -> FLAGS; else -> null
         } else Service.values().firstOrNull { it.pkg in t.packages }?.let { valueOf(it.name) } ?: when (t.scene) {
             Scene.CONSOLE -> PLAYSTATION; Scene.HANDHELD -> NINTENDO; Scene.PLAY -> TRAILERS; Scene.FOOTBALL -> BADGES; Scene.EQUALIZER -> ALBUMS; Scene.VINYL -> SONGS; Scene.SHIELD -> FLAGS
             else -> null
@@ -126,6 +126,7 @@ object Walls {
             // Pictures of games have the shape of a screen. Those of people and offices hardly ever do.
             Wall.PLAYSTATION -> of(Games.playStationPictures(c).atOnce(background(3)) { post -> post.firstNotNullOfOrNull { a -> WatchNext.poster(c, a, size(400), toDraw = true, keep = false)?.takeIf { it.width / it.height.toFloat() in 1.72f..1.83f } } }.filterNotNull())
             Wall.NINTENDO -> of(load(Games.nintendoGames(c).orEmpty().map { it.picture }.filter { it.isNotEmpty() }, 450))
+            Wall.CINEMA -> of(load(Films.cinema().take(if (big) 30 else Artwork.WALL).map { if (big) it.poster.replace("/w342/", "/w500/") else it.poster }, 300))
             Wall.TRAILERS -> of(load(Films.trailers(country).map { "https://i.ytimg.com/vi/$it/hqdefault.jpg" }, 450, Artwork::withoutBars))
             Wall.ALBUMS -> of(load(Charts.covers("albums", country), 300))
             Wall.SONGS -> of(load(Charts.covers("songs", country), 300))

@@ -29,6 +29,7 @@ Get the app as it is running on an emulator first. Then, for each wish: change i
 | --- | --- |
 | Other apps, order, colours, names | `Tile.kt` |
 | Original logos on the tiles | [`LOGOS.md`](../../../LOGOS.md): where to find them, size and names |
+| Another picture for one app | No code needed: hold OK on the app, "Change picture". Their own files get there with `tools/tv-picture.sh PICTURE` |
 | Backgrounds of the apps | `Artwork.kt` for the drawings, `Pictures.kt` for the other styles and the walls, `Motion.kt` for how they move, 3D ones in `tools/pictures/` |
 | Light and dark | `Look.kt` |
 | Glass effect of the menus | `Glass.kt` |

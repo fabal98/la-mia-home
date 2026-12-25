@@ -19,7 +19,7 @@ import kotlin.random.Random
 
 /** What the wall of the screensaver can show. */
 enum class Theme(vararg val walls: Wall) {
-    FILMS(Wall.NETFLIX, Wall.DISNEY, Wall.PRIME, Wall.CRUNCHYROLL, Wall.TRAILERS), GAMES(Wall.PLAYSTATION, Wall.NINTENDO), SPORT(Wall.BADGES), MUSIC(Wall.ALBUMS, Wall.SONGS), FLAGS(Wall.FLAGS);
+    FILMS(Wall.NETFLIX, Wall.DISNEY, Wall.PRIME, Wall.CRUNCHYROLL, Wall.CINEMA, Wall.TRAILERS), GAMES(Wall.PLAYSTATION, Wall.NINTENDO), SPORT(Wall.BADGES), MUSIC(Wall.ALBUMS, Wall.SONGS), FLAGS(Wall.FLAGS);
     val title get() = when (this) { FILMS -> tr("Films and series"); GAMES -> tr("Games"); SPORT -> "Sport"; MUSIC -> tr("Music"); FLAGS -> tr("Flags") }
 }
 

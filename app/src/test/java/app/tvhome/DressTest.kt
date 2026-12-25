@@ -35,6 +35,18 @@ class DressTest {
         assertEquals(Wall.NETFLIX, Wall.of(t)); assertEquals(Wall.BADGES, Wall.of(d))
         assertEquals("a colour alone keeps the wall", Wall.NETFLIX, Wall.of(t.dressed(Dress(shade = Shade.GREEN))))
     }
+    @Test fun everyBackgroundHasItsOwnWall() {
+        val walls = Dress.SCENES.mapNotNull { Wall.of(APPS[0].dressed(Dress(scene = it))) }; assertEquals("no two show the same", walls.size, walls.distinct().size)
+        assertEquals(Wall.CINEMA, Wall.of(APPS[0].dressed(Dress(scene = Scene.CINEMA))))
+    }
+    @Test fun ownPictures() {
+        val both = Dress(Front.OWN, null, Scene.PHOTO, "t12x34", "p5x6")
+        assertEquals(both, Dress.of(both.text())); assertEquals("as versions before 0.24 wrote it", Dress(Front.NAME, Shade.RED, Scene.PLAY), Dress.of("NAME,RED,PLAY"))
+        assertEquals("a picture that is not there", Dress(scene = Scene.PHOTO, page = "p5x6"), both.only { it != "t12x34" }); assertEquals(Dress.NONE, both.only { false })
+        // A file name from a backup may never lead out of the folder.
+        for (bad in listOf("../home", "t1", "x1x2", "t1x2/../a", "")) assertEquals(bad, Dress.NONE, Dress.of("OWN,,PHOTO,$bad,$bad"))
+        assertEquals("another choice lets go of the picture", Dress.NONE, both.with(Front.AUTO).with(null as Scene?)); assertNull(Wall.of(APPS[0].dressed(both)))
+    }
     @Test fun inTheBackup() = assertTrue(Backup.keeps("home", "look:com.netflix.ninja"))
 
     @Test fun groundOfAnIcon() {

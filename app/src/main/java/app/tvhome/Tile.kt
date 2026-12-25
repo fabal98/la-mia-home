@@ -2,7 +2,7 @@ package app.tvhome
 
 import android.graphics.Color
 
-enum class Scene { CONSOLE, HANDHELD, PAD, DECK, CINEMA, PLAY, ANIME, STARRY, SCREENS, FOOTBALL, EQUALIZER, VINYL, SHIELD, OWN, LIGHT }
+enum class Scene { CONSOLE, HANDHELD, PAD, DECK, CINEMA, PLAY, ANIME, STARRY, SCREENS, FOOTBALL, EQUALIZER, VINYL, SHIELD, OWN, LIGHT, PHOTO }
 
 /**
  * One tile of the home screen: the original logo on a plain face. Without a logo here, an installed app

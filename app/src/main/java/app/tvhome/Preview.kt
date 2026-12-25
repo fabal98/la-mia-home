@@ -58,7 +58,7 @@ internal class Preview(private val a: MainActivity, of: Tile? = null) : View(a) 
         wanted = key; made[key]?.let(::put) ?: load()
     }
     /** What decides how the background looks. */
-    private fun key() = tile?.let { "${a.styleOf(it, style)} ${Wall.of(it)} ${it.scene} ${it.accent}" }
+    private fun key() = tile?.let { "${a.styleOf(it, style)} ${Wall.of(it)} ${it.scene} ${it.accent} ${it.dress.page}" }
 
     /** The app in the middle, in other clothes. */
     fun wear(t: Tile) { if (at !in tiles.indices) return; faces[at - first] = faceOf(t); tiles[at] = t; show(style); invalidate() }
@@ -69,7 +69,7 @@ internal class Preview(private val a: MainActivity, of: Tile? = null) : View(a) 
         a.quiet.execute {
             // Somebody who runs through the list does not wait for what was passed.
             if (key != wanted) return@execute
-            val b = try { a.drawing(t, SIZE, style).let { big -> Artwork.backdrop(big, sharp = SIZE, turn = !Artwork.hasLight(t, style), corner = !Artwork.ownCorner(style)).also { big.recycle() } } } catch (e: Exception) { return@execute }
+            val b = try { a.drawing(t, SIZE, style).let { big -> a.backdropOf(big, t, style, SIZE).also { big.recycle() } } } catch (e: Exception) { return@execute }
             val missing = style == Pictures.FILMS && !a.hasWall(t)
             a.main.post { if (isAttachedToWindow) { if (made.size > 5) made.clear(); made[key] = b; if (key == wanted) put(b); if (missing) a.makeWall(t) } }
         }

@@ -52,6 +52,8 @@ private var reopenSetup = -1
 
 class MainActivity : Activity() {
     companion object {
+        /** So many pictures of one folder are listed, the newest first. */
+        private const val MOST = 200
         /** Opened since the app started? */
         var shown = false
         /** The games for which there was a reminder already. */
@@ -673,7 +675,7 @@ class MainActivity : Activity() {
     /** The app as somebody dressed it on this TV. Always the same object, as long as nothing else is chosen. */
     private fun worn(t: Tile): Tile {
         val s = prefs.getString("look:" + t.packages.first(), null) ?: return t
-        return wornTiles.getOrPut(t.packages.first() + s) { t.dressed(Dress.of(s)) }
+        return wornTiles.getOrPut(t.packages.first() + s) { t.dressed(Dress.of(s).only { OwnPicture.there(this, it) }) }
     }
     private fun undressed(t: Tile) = APPS.firstOrNull { it.same(t) } ?: ownTiles[t.packages.first()] ?: t
 
@@ -710,12 +712,20 @@ class MainActivity : Activity() {
         showTile(selected)
     }
 
-    internal fun drawing(tile: Tile, k: Float = 1f, style: Pictures = Artwork.pictures): Bitmap = when (val s = styleOf(tile, style)) {
+    internal fun drawing(tile: Tile, k: Float = 1f, style: Pictures = Artwork.pictures): Bitmap = ownPage(tile, k) ?: when (val s = styleOf(tile, style)) {
         Pictures.LIGHT -> Artwork.light(tile.accent, k)
         Pictures.LOGO -> markOf(tile)?.let { Artwork.logo(tile.accent, it, k) } ?: Artwork.light(tile.accent, k)
         Pictures.FILMS -> Wall.of(tile)?.let { Walls.read(this, it, country()) }?.let { Artwork.wall(it, k) } ?: Artwork.light(tile.accent, k)
         else -> Artwork.draw(tile, k, s)
     }
+
+    private fun ownPage(t: Tile, k: Float): Bitmap? = if (t.scene != Scene.PHOTO) null else OwnPicture.read(this, t.dress.page)?.let { b ->
+        // A logo without a ground stands in the light of the app.
+        if (b.hasAlpha() && IntArray(b.width * b.height).let { b.getPixels(it, 0, b.width, 0, 0, b.width, b.height); Cut.filled(it) } < .97f) Artwork.logo(t.accent, Dark.trimmed(b), k) else Artwork.photo(b, k)
+    }
+    /** The background as it lies on the page, with the shade that its style needs for the lettering. */
+    internal fun backdropOf(big: Bitmap, t: Tile, style: Pictures, sharp: Float = 1f) = if (t.scene == Scene.PHOTO) Artwork.backdrop(big, photo = true, sharp = sharp) else
+        Artwork.backdrop(big, sharp = sharp, turn = !Artwork.hasLight(t, style), corner = !Artwork.ownCorner(style))
 
     /** The logo of an app, else its icon in the largest size it has. Null when it is not on this TV. */
     private fun markOf(t: Tile): Bitmap? = try {
@@ -776,7 +786,7 @@ class MainActivity : Activity() {
         sharpening = true
         quiet.execute {
             val big = if (match != null) gamePicture(match, Artwork.SHARP) else drawing(tile, Artwork.SHARP)
-            val fine = Artwork.backdrop(big, photo = match != null && Look.light, sharp = Artwork.SHARP, turn = match == null && !Artwork.hasLight(tile, styleOf(tile)), corner = match != null || !Artwork.ownCorner(styleOf(tile))); big.recycle()
+            val fine = if (match != null) Artwork.backdrop(big, photo = Look.light, sharp = Artwork.SHARP, turn = false) else backdropOf(big, tile, styleOf(tile), Artwork.SHARP); big.recycle()
             main.post {
                 sharpening = false
                 if (!isDestroyed && art[name] === rough) { sharpArt.put(name, fine); if (shownPicture() === rough) heroFront.setImageBitmap(fine) }
@@ -843,7 +853,7 @@ class MainActivity : Activity() {
         if (!painting.add(tile.name)) { if (again) paintOnceMore += tile.name; return }
         painter.execute {
             val big = drawing(tile)
-            val style = styleOf(tile); val back = Artwork.backdrop(big, turn = !Artwork.hasLight(tile, style), corner = !Artwork.ownCorner(style))
+            val style = styleOf(tile); val back = backdropOf(big, tile, style)
             val still = Bitmap.createScaledBitmap(Bitmap.createBitmap(big, 400, 25, 800, 450), 400, 225, true)
             big.recycle()
             main.post {
@@ -972,12 +982,12 @@ class MainActivity : Activity() {
         val banner = if (look != Front.AUTO) null else app?.let { a -> try { (packageManager.getActivityBanner(a) ?: packageManager.getApplicationBanner(a.packageName))?.let { bannerOf(a.packageName, it) } } catch (e: Exception) { null } }
         if (banner != null) return Face(faceOf(t), banner, true, 0, 0, "")
         val plain = if (wanted != 0) wanted else faceOf(t)
-        if (app == null && look != Front.NAME) return Face(plain, null, false, 0, 0, t.name)
+        if (app == null && look != Front.NAME && look != Front.OWN) return Face(plain, null, false, 0, 0, t.name)
         val key = "${t.packages.first()} ${t.dress.text()}"
         val made = fronts[key] ?: if (!wait) return null else try {
-            if (look == Front.NAME) tileFront.name(t.name, t.ink, plain) else Icon.of(packageManager.getApplicationIcon(app!!.packageName), 216).let { i ->
+            if (look == Front.OWN) tileFront.own(OwnPicture.read(this, t.dress.tile)!!, wanted, faceOf(t), darkTiles()) else if (look == Front.NAME) tileFront.name(t.name, t.ink, plain) else Icon.of(packageManager.getApplicationIcon(app!!.packageName), 216).let { i ->
                 if (look == Front.ICON_NAME) tileFront.iconAndName(i, t.name, wanted, faceOf(t), darkTiles()) else tileFront.icon(i, wanted, faceOf(t), darkTiles()) }
-        } catch (e: Exception) { return Face(plain, null, false, 0, 0, t.name) }.also { fronts[key] = it }
+        } catch (e: Exception) { return Face(plain, null, false, 0, 0, t.name) }.also { if (fronts.size > 40) fronts.clear(); fronts[key] = it }
         return Face(made.colour, BitmapDrawable(resources, made.picture), true, 0, 0, "")
     }
 
@@ -1492,7 +1502,6 @@ class MainActivity : Activity() {
         return tr("Hold OK on an app: move, change, remove") + "   \u00B7   \u25C0 " + tr("Menu")
     }
 
-
     private fun tileMenu(t: Tile) {
         if (!prefs.getBoolean("held", false)) { prefs.edit().putBoolean("held", true).apply(); hint.text = rowName() }
         if (t.isConsole) return say(tr("A console that is on always stays first"))
@@ -1506,25 +1515,87 @@ class MainActivity : Activity() {
     }
 
     /** How one app looks: its tile, its colour and what lies behind it. The small TV shows each choice before it is made. */
+    /** Makes the wall of a background that is only looked at, once somebody stays on it, so that the small TV shows what they would get. */
+    private fun wallFor(t: Tile, then: () -> Unit) {
+        val w = Wall.of(t); val land = country(); panelLook = t
+        if (w == null || t.dress.scene == null || Artwork.pictures != Pictures.FILMS || (!Where.hasKey && w.needsKey) || (w == Wall.BADGES && !matchesKnown) || Walls.there(this, w, land)) return
+        main.postDelayed({
+            if (isDestroyed || lookups.isShutdown || panelLook !== t || !wallsBusy.add(w)) return@postDelayed
+            val games = matches
+            lookups.execute { val made = Walls.make(this, w, land, games); main.post { wallsBusy -= w; if (made && !isDestroyed) then() } }
+        }, 500)
+    }
+    private var panelLook: Tile? = null
+
     private fun dressApp(t: Tile, from: () -> View?, at: Int = 0, done: () -> Unit) {
         val plain = undressed(t); val now = t.dress
         fun again(to: Dress, line: Int) = dressApp(wear(t, to), from, line, done)
-        fun <T> choose(line: Int, name: String, about: List<String>, all: List<T>, chosen: T, label: (T) -> String, with: (T) -> Dress) {
-            val preview = Preview(this, t)
-            showPanel(name, "", all.map { x -> label(x) + (if (x == chosen) "   \u2713" else "") to { again(with(x), line) } }, start = maxOf(0, all.indexOf(chosen)), about = about,
-                beside = preview, reached = { preview.wear(plain.dressed(with(all[it]))) }, slide = false, back = from)
-            all.forEachIndexed { i, x -> (x as? Shade)?.let { panelButtons[i].setCompoundDrawables(null, null, Dot(it.colour, dp(22)).apply { setBounds(0, 0, dp(22), dp(22)) }, null) } }
+        fun <T> choose(line: Int, name: String, about: List<String>, all: List<T>, chosen: T, label: (T) -> String, own: Boolean? = null, with: (T) -> Dress) {
+            val preview = Preview(this, t); var seen: Tile? = null
+            // One's own picture is the second line, so that nobody has to go through the whole list for it.
+            val lines = all.map { x -> x to (label(x) + (if (x == chosen) "   \u2713" else "") to { again(with(x), line) }) }.toMutableList<Pair<T?, Pair<String, () -> Unit>>>()
+            if (own != null) lines.add(1, null to (tr("My picture") + (if (own) "   \u2713" else "\u2026") to { ownPicture(t, line == 2, from, { choose(line, name, about, all, chosen, label, own, with) }) { d -> again(d, line) } }))
+            fun mine(i: Int) = own != null && i == 1
+            fun at(x: T) = all.indexOf(x).let { if (own != null && it >= 1) it + 1 else it }
+            showPanel(name, "", lines.map { it.second }, start = if (own == true) 1 else maxOf(0, at(chosen)), about = about,
+                beside = preview, reached = { i -> (if (mine(i)) t else plain.dressed(with(all[if (own != null && i > 1) i - 1 else i]))).let { seen = it; preview.wear(it); wallFor(it) { if (seen === it && preview.isAttachedToWindow) preview.wear(it) } } }, slide = false, back = from)
+            all.forEach { x -> (x as? Shade)?.let { panelButtons[at(x)].setCompoundDrawables(null, null, Dot(it.colour, dp(22)).apply { setBounds(0, 0, dp(22), dp(22)) }, null) } }
             panelUp = { dressApp(t, from, line, done) }
         }
         val shades = listOf<Shade?>(null) + Shade.values(); val scenes = listOf<Scene?>(null) + Dress.SCENES
         showPanel(t.name, tr("Only for this app. All others stay as they are."), listOfNotNull(
-            tr("Tile") + ":  " + now.front.title to { choose(0, tr("Tile"), emptyList(), Front.values().toList(), now.front, { it.title }) { now.copy(front = it) } },
+            tr("Tile") + ":  " + now.front.title to { choose(0, tr("Tile"), emptyList(), Front.values().toList() - Front.OWN, now.front, { it.title }, now.front == Front.OWN) { now.with(it) } },
             tr("Colour") + ":  " + (now.shade?.title ?: tr("Automatic")) to { choose(1, tr("Colour"), shades.map { tr("For the light around the app, and for its tile when that shows the icon or the name.") }, shades, now.shade, { it?.title ?: tr("Automatic") }) { now.copy(shade = it) } },
-            tr("Background") + ":  " + Dress.title(now.scene) to { choose(2, tr("Background"), emptyList(), scenes, now.scene, Dress::title) { now.copy(scene = it) } },
+            tr("Background") + ":  " + Dress.title(now.scene) to { choose(2, tr("Background"), emptyList(), scenes, now.scene, Dress::title, now.scene == Scene.PHOTO) { now.with(it) } },
             tr("Done") to done,
             if (now != Dress.NONE) tr("Set all to automatic") to { again(Dress.NONE, 0) } else null,
         ), start = at, beside = Preview(this, t), slide = false, back = from)
         panelUp = done
+    }
+
+    /** A picture from the TV or a USB stick for the tile, or for the page behind it. Going through the list shows each one on the small TV. */
+    private fun ownPicture(t: Tile, page: Boolean, from: () -> View?, up: () -> Unit, use: (Dress) -> Unit) {
+        val name = tr("My picture")
+        fun leave() { tidyPictures(); up() }
+        if (!OwnPhotos.allowed(this)) {
+            showPanel(name, tr("The TV asks for permission to see the photos on it and on a USB stick. They are only shown here and never sent anywhere."), listOf(
+                tr("Continue") to { afterPhotos = { ownPicture(t, page, from, up, use) }; requestPermissions(arrayOf(OwnPhotos.PERMISSION), 3) }, tr("Cancel") to up), slide = false, back = from)
+            panelUp = up; return
+        }
+        showPanel(name, tr("One moment…"), listOf(tr("Cancel") to up), slide = false, back = from); panelUp = up
+        val waiting = panel.getChildAt(0)
+        fun pictures(some: List<OwnPicture.Found>, back: () -> Unit) {
+            val preview = Preview(this, t); val plain = undressed(t); var at = -1
+            // Made in the background, and shown if it is still the one that is looked at.
+            fun make(i: Int, then: (Dress?) -> Unit) { if (!lookups.isShutdown) lookups.execute {
+                if (i != at) return@execute
+                val d = OwnPicture.keep(this, some[i], page)?.let { if (page) t.dress.copy(scene = Scene.PHOTO, page = it) else t.dress.copy(front = Front.OWN, tile = it) }
+                d?.let { faceOn(plain.dressed(it)) }
+                main.post { if (!isDestroyed && i == at && preview.isAttachedToWindow) then(d) }
+            } }
+            showPanel(name, tr("The app keeps a copy. You can take the USB stick out afterwards."), some.mapIndexed { i, f -> f.name.substringBeforeLast('.').ifEmpty { "${i + 1}" } to { make(i) { d -> if (d == null) say(tr("This picture cannot be read")) else use(d) } } },
+                beside = preview, reached = { i -> at = i; make(i) { d -> preview.wear(if (d == null) t else plain.dressed(d)) } }, slide = false, back = from)
+            panelButtons.forEach { it.maxLines = 1; it.ellipsize = TextUtils.TruncateAt.MIDDLE }
+            panelUp = back
+        }
+        lookups.execute {
+            val all = OwnPicture.all(this)
+            main.post {
+                if (isDestroyed || panel.getChildAt(0) !== waiting) return@post // closed in the meantime
+                if (all.isEmpty()) { showPanel(name, tr("There are no photos on this TV yet. Copy some to a USB stick, plug it into the TV and come back here."), listOf(tr("Close") to up), slide = false, back = from); panelUp = up; return@post }
+                val folders = all.groupBy { it.folder }.toList().take(30)
+                fun choose(start: Int) {
+                    if (folders.size == 1) return pictures(all.take(MOST), ::leave)
+                    showPanel(name, tr("Choose a folder"), folders.mapIndexed { i, (n, l) -> n.ifEmpty { tr("All") } + "   \u00B7   ${l.size}" to { pictures(l.take(MOST)) { choose(i) } } }, start = start, slide = false, back = from); panelUp = ::leave
+                }
+                choose(0)
+            }
+        }
+    }
+    /** The copies that were only looked at go again. */
+    private fun tidyPictures() {
+        val used = prefs.all.filterKeys { it.startsWith("look:") }.values.flatMap { Dress.of(it as? String).let { d -> listOf(d.tile, d.page) } }.toSet()
+        if (!lookups.isShutdown) lookups.execute { OwnPicture.tidy(this, used) }
     }
 
     /** Dresses an app and shows it that way at once. */
@@ -1532,7 +1603,7 @@ class MainActivity : Activity() {
         prefs.edit().apply { if (d == Dress.NONE) remove("look:" + t.packages.first()) else putString("look:" + t.packages.first(), d.text()) }.apply()
         val new = worn(undressed(t)); val i = tiles.indexOfFirst(t::same)
         if (i >= 0) { tiles[i] = new; bind(i); if (i == selected) select(i, animate = false) }
-        paintArt(new, again = true); loadWalls()
+        paintArt(new, again = true); loadWalls(); tidyPictures()
         return new
     }
 
@@ -2561,7 +2632,7 @@ class MainActivity : Activity() {
         fun look() {
             val name = field.text.toString().trim(); if (name.length < 2) { field.requestFocus(); return }
             typing.hideSoftInputFromWindow(field.windowToken, 0)
-            showPanel(title, tr("One moment\u2026"), listOf(tr("Cancel") to leave), slide = false, back = from); panelUp = up
+            showPanel(title, tr("One moment…"), listOf(tr("Cancel") to leave), slide = false, back = from); panelUp = up
             val waiting = panel.getChildAt(0)
             lookups.execute { val found = find(name); main.post {
                 if (isDestroyed || panel.getChildAt(0) !== waiting) return@post // closed in the meantime

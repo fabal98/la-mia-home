@@ -67,6 +67,11 @@ object Films {
         return (0 until maxOf(films.size, series.size)).flatMap { listOfNotNull(films.getOrNull(it), series.getOrNull(it)) }.distinctBy { it.poster }
     }
 
+    /** Blocking. The films that are most popular now, wherever they can be watched. */
+    fun cinema(): List<Film> = if (!Where.hasKey) emptyList() else (1..2).flatMap { page ->
+        parseTmdb(Where.tmdb("discover/movie", "language=${Lang.tmdb}&include_adult=false&sort_by=popularity.desc&vote_count.gte=100&page=$page"), "movie", 20)
+    }.distinctBy { it.poster }
+
     /** Blocking. What people who liked this title also liked. */
     fun like(title: String, series: Boolean): List<Film> = try {
         val only = if (series) "tv" else null

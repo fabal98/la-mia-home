@@ -18,9 +18,9 @@ import android.text.TextUtils
 
 /** What is on the tile of an app. */
 enum class Front {
-    AUTO, ICON, ICON_NAME, NAME;
+    AUTO, ICON, ICON_NAME, NAME, OWN;
 
-    val title get() = when (this) { AUTO -> tr("Automatic"); ICON -> tr("Icon"); ICON_NAME -> tr("Icon and name"); NAME -> tr("Name") }
+    val title get() = when (this) { AUTO -> tr("Automatic"); ICON -> tr("Icon"); ICON_NAME -> tr("Icon and name"); NAME -> tr("Name"); OWN -> tr("My picture") }
 }
 
 /** The colours to choose from. White lettering can be read on all of them but the yellow, where it turns dark by itself. */
@@ -35,9 +35,13 @@ enum class Shade(val colour: Int) {
 }
 private fun rgb(r: Int, g: Int, b: Int) = (255 shl 24) or (r shl 16) or (g shl 8) or b
 
-/** How somebody wants one app to look. Null: as it comes. */
-data class Dress(val front: Front = Front.AUTO, val shade: Shade? = null, val scene: Scene? = null) {
-    fun text() = "${front.name},${shade?.name.orEmpty()},${scene?.name.orEmpty()}"
+/** How somebody wants one app to look. Null: as it comes. tile, page: the pictures of one's own, see OwnPicture. */
+data class Dress(val front: Front = Front.AUTO, val shade: Shade? = null, val scene: Scene? = null, val tile: String = "", val page: String = "") {
+    fun text() = "${front.name},${shade?.name.orEmpty()},${scene?.name.orEmpty()}" + if (tile.isEmpty() && page.isEmpty()) "" else ",$tile,$page"
+    fun with(f: Front) = copy(front = f, tile = "")
+    fun with(s: Scene?) = copy(scene = s, page = "")
+    /** Without the pictures that are not there, after a backup from another TV for example. */
+    fun only(there: (String) -> Boolean) = (if (front == Front.OWN && !there(tile)) with(Front.AUTO) else this).let { if (it.scene == Scene.PHOTO && !there(it.page)) it.with(null) else it }
 
     /** The style of the background: what was chosen for this app goes before what was chosen for all of them. wall: whether there is one for it. */
     fun style(own: Scene, all: Pictures, wall: Boolean): Pictures = when (scene) {
@@ -54,12 +58,13 @@ data class Dress(val front: Front = Front.AUTO, val shade: Shade? = null, val sc
         val SCENES = listOf(Scene.LIGHT, Scene.OWN, Scene.CINEMA, Scene.PLAY, Scene.ANIME, Scene.FOOTBALL, Scene.EQUALIZER, Scene.VINYL, Scene.PAD, Scene.STARRY, Scene.SHIELD)
         fun title(s: Scene?) = when (s) {
             null -> tr("Automatic"); Scene.LIGHT -> tr("Soft light"); Scene.OWN -> tr("Large logo"); Scene.CINEMA -> tr("Cinema"); Scene.PLAY -> "Video"; Scene.ANIME -> "Anime"; Scene.FOOTBALL -> tr("Football")
-            Scene.EQUALIZER -> tr("Music"); Scene.VINYL -> tr("Record"); Scene.PAD -> tr("Games"); Scene.STARRY -> tr("Night sky"); else -> "VPN"
+            Scene.EQUALIZER -> tr("Music"); Scene.VINYL -> tr("Record"); Scene.PAD -> tr("Games"); Scene.STARRY -> tr("Night sky"); Scene.PHOTO -> tr("My picture"); else -> "VPN"
         }
         /** What makes no sense, from a newer version for example, is left out. */
         fun of(s: String?): Dress {
             val p = s.orEmpty().split(",")
-            return Dress(Front.values().firstOrNull { it.name == p[0] } ?: Front.AUTO, Shade.values().firstOrNull { it.name == p.getOrNull(1) }, SCENES.firstOrNull { it.name == p.getOrNull(2) })
+            val tile = p.getOrNull(3)?.takeIf(OwnPicture::valid).orEmpty(); val page = p.getOrNull(4)?.takeIf(OwnPicture::valid).orEmpty()
+            return Dress(Front.values().firstOrNull { it.name == p[0] } ?: Front.AUTO, Shade.values().firstOrNull { it.name == p.getOrNull(1) }, (SCENES + Scene.PHOTO).firstOrNull { it.name == p.getOrNull(2) }, tile, page).only { it.isNotEmpty() }
         }
     }
 }
@@ -81,7 +86,7 @@ class Icon(val front: Bitmap, val ground: Int, val under: Bitmap?, val whole: Bo
                 // Some have everything on the upper layer; then it is an ordinary icon.
                 if (Cut.filled(f) < .85f) return Icon(Dark.trimmed(front), u?.let { Cut.plain(it, side, side) } ?: 0, under?.takeIf { u != null && Cut.filled(u) > .98f && Cut.plain(u, side, side) == 0 }, false)
             }
-            val b = Dark.trimmed(Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888).also { val old = d.copyBounds(); d.setBounds(0, 0, side, side); d.draw(Canvas(it)); d.bounds = old })
+            val b = Dark.trimmed(if (side == 0) (d as android.graphics.drawable.BitmapDrawable).bitmap else Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888).also { val old = d.copyBounds(); d.setBounds(0, 0, side, side); d.draw(Canvas(it)); d.bounds = old })
             val p = b.pixels(); val ground = Cut.plain(p, b.width, b.height)
             if (ground == 0) return Icon(b, 0, null, Cut.square(p, b.width, b.height))
             val cut = Cut.without(p, b.width, ground); val left = Cut.filled(cut)
@@ -171,6 +176,13 @@ class TileFront(private val typeface: (Int) -> Typeface) {
             }
             if (i.whole) rounded(i.front, W / 2, H / 2, if (i.ground != 0 && wanted == 0) H else 66f) else fit(if (i.under != null && wanted == 0) i.front else seen(i.front, ground), W / 2, H / 2, 124f, 60f)
         }, ground)
+    }
+
+    /** A picture of one's own. A wide one fills the tile; a logo or something square is treated like an icon. */
+    fun own(b: Bitmap, wanted: Int, usual: Int, dark: Boolean): Made {
+        val p = IntArray(b.width * b.height); b.getPixels(p, 0, b.width, 0, 0, b.width, b.height)
+        if (b.width < b.height * 1.3f || Cut.filled(p) < .97f) return Icon.of(android.graphics.drawable.BitmapDrawable(null as android.content.res.Resources?, b), 0).let { icon(it, wanted, usual, dark) }
+        return Made(tile { val k = maxOf(W / b.width, H / b.height); drawBitmap(b, null, RectF((W - b.width * k) / 2, (H - b.height * k) / 2, (W + b.width * k) / 2, (H + b.height * k) / 2), fine) }, usual)
     }
 
     fun iconAndName(i: Icon, name: String, wanted: Int, usual: Int, dark: Boolean): Made {
