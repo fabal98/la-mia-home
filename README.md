@@ -41,6 +41,7 @@
 
 - **Home screen.** Large app tiles, with a picture in Full HD behind each app. A console gets its own tile, in front, while it is switched on.
 - **App pictures in your style.** A drawing, soft light in the colour of the app, its large logo, or a slanted wall of what is inside: film posters, games, album covers, club badges, or flags for a VPN. All of them can move gently, or stand still.
+- **Any app fits in.** An app the project does not know gets a tile in the colour of its icon, without a square around it. Hold OK on an app and choose "Change picture" for another tile (icon, name or both), colour or background, with a preview. Pictures of your own cannot be used yet.
 - **Continue watching.** Titles your apps share with the TV, with a large picture, the story and a mark for new episodes. Finished with one? Hold OK to take it out of the row.
 - **Search that knows where things are.** Finds a film or series and says which of your apps has it, in your country or in others. It finishes titles while you type, and has ideas when you do not know what to watch: by kind, from what you are watching, or what is popular in your apps.
 - **Film page.** Poster, story, rating, director and cast, trailer, similar titles, a list of your own, and a button that opens the title in the right app.
@@ -142,7 +143,7 @@ They move on the TV. [See them move on the website](https://fabal98.github.io/la
 
 This is a young project made for one living room. Please read this before you install it:
 
-- It has been tried on **two real TVs** (TCL 75C89L and TCL QM8 85", both Google TV) and on the Android TV emulator. The [list of tested TVs](TESTED.md) is waiting for yours. On the 75C89L, version 0.20 was installed over 0.19 and kept all settings; the home screen, the menu, the glass quick settings and the settings for consoles were checked, and in 0.18 the Home button and the screensaver. The HDMI step of the setup and the screens for boxes without inputs, new in 0.19, have so far only been seen on the emulator. The same goes for what is new in 0.22: the problem report, the tiles for Xbox, Steam Deck, PlayStation 4 and Switch, and names of your own for inputs. On other TVs, some things may look or work differently.
+- It has been tried on **two real TVs and a box** (TCL 75C89L, TCL QM8 85" and Onn 4K, all with Google TV) and on the Android TV emulator. The [list of tested TVs](TESTED.md) is waiting for yours. On the 75C89L, version 0.23 was installed over 0.22 and kept all settings; the home screen and the menu and preview of "Change picture" were checked, in 0.22 the quick settings, the settings and the problem report, and in 0.18 the Home button and the screensaver. The HDMI step of the setup and the screens for boxes without inputs, new in 0.19, have so far only been seen on the emulator. The same goes for the tiles for Xbox, Steam Deck, PlayStation 4 and Switch and names of your own for inputs, new in 0.22, and for tiles made from the icons of unknown apps, new in 0.23. On other TVs, some things may look or work differently.
 - **How smooth it is:** on that TV, with the same key presses in both, 0.3% of the pictures came late while moving through the apps, and 3.9% on Google TV's own home screen. Moving up and down it was 1.6% and 2.4%. Google TV needs less time for each picture (18 ms, here 24 ms). This was one short test, and the two screens show different things. The app used about 90 to 120 MB of memory, and 104 to 111 MB with its screensaver on.
 - There is **no ready-made app to download** yet. You build it yourself, or [let your AI do it](#let-your-ai-do-it).
 - The translations were made with an AI. Corrections by native speakers are very welcome.
@@ -176,6 +177,14 @@ adb install -r app/build/outputs/apk/release/app-release.apk
 ```
 
 **4. Open La mia Home** from the apps on your TV. To open it with the Home button too, go to **Settings → Most used → Always open La mia Home** and follow the steps.
+
+If the permission cannot be turned on, or turns itself off again, Android has locked it as a "restricted setting". That happens on the Onn 4K, for example. This lifts the lock for this app only:
+
+```bash
+adb shell appops set app.tvhome ACCESS_RESTRICTED_SETTINGS allow
+```
+
+Then turn "Always open La mia Home" on once more.
 
 **5. Turn off wireless debugging** when you are done.
 

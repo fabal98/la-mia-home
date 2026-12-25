@@ -34,7 +34,10 @@ enum class Wall(val w: Float = 176f, val h: Float = 264f, val days: Int = 3) {
 
     companion object {
         /** Null for apps that somebody added: nothing is known about them. */
-        fun of(t: Tile): Wall? = Service.values().firstOrNull { it.pkg in t.packages }?.let { valueOf(it.name) } ?: when (t.scene) {
+        fun of(t: Tile): Wall? = if (t.dress.scene != null) when (t.scene) {
+            // Somebody chose what the app is about.
+            Scene.CINEMA, Scene.PLAY -> TRAILERS; Scene.ANIME -> CRUNCHYROLL; Scene.FOOTBALL -> BADGES; Scene.EQUALIZER -> ALBUMS; Scene.VINYL -> SONGS; Scene.SHIELD -> FLAGS; else -> null
+        } else Service.values().firstOrNull { it.pkg in t.packages }?.let { valueOf(it.name) } ?: when (t.scene) {
             Scene.CONSOLE -> PLAYSTATION; Scene.HANDHELD -> NINTENDO; Scene.PLAY -> TRAILERS; Scene.FOOTBALL -> BADGES; Scene.EQUALIZER -> ALBUMS; Scene.VINYL -> SONGS; Scene.SHIELD -> FLAGS
             else -> null
         }
@@ -71,6 +74,7 @@ object Walls {
         val what = if (w == Wall.BADGES) "$country-" + Following.list(c).filter { it.on }.joinToString { it.league + it.id }.hashCode().toUInt().toString(16) else country
         return File(File(c.cacheDir, "walls"), "${w.name}-$what-${if (Look.light) "light" else "dark"}.jpg")
     }
+    fun there(c: Context, w: Wall, country: String) = file(c, w, country).length() > 0
     fun fresh(c: Context, w: Wall, country: String) = file(c, w, country).let { it.length() > 0 && sheet(it).length() > 0 && System.currentTimeMillis() - it.lastModified() < w.days * 86_400_000L }
 
     /** Null when there is none yet. */

@@ -2,7 +2,7 @@ package app.tvhome
 
 import android.graphics.Color
 
-enum class Scene { CONSOLE, HANDHELD, PAD, DECK, CINEMA, PLAY, ANIME, STARRY, SCREENS, FOOTBALL, EQUALIZER, VINYL, SHIELD, OWN }
+enum class Scene { CONSOLE, HANDHELD, PAD, DECK, CINEMA, PLAY, ANIME, STARRY, SCREENS, FOOTBALL, EQUALIZER, VINYL, SHIELD, OWN, LIGHT }
 
 /**
  * One tile of the home screen: the original logo on a plain face. Without a logo here, an installed app
@@ -20,7 +20,12 @@ class Tile(
     val logo: String = "",
     /** Consoles only: words in the name the device reports over HDMI, small and without spaces. The longest that fits decides. */
     val hdmiNames: List<String> = emptyList(),
+    /** What was chosen on the TV for this app. */
+    val dress: Dress = Dress.NONE,
 ) {
+    fun dressed(d: Dress) = if (d == Dress.NONE) this else Tile(name, subtitle, d.scene ?: scene, d.shade?.colour ?: accent, face, ink, packages, logo, hdmiNames, d)
+    /** The same app, however it is dressed. */
+    fun same(t: Tile) = name == t.name && packages == t.packages
     val isConsole get() = packages.isEmpty()
     /** Whether there is a page with new games for this console. */
     val news get() = isConsole && scene != Scene.DECK

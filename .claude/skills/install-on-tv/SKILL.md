@@ -77,7 +77,7 @@ If something does not work later, `tools/tv-report.sh` shows what the app wrote 
 
 Explain each one and let the person decide:
 
-- **Home button opens it:** in the app, Settings → Most used → Always open La mia Home. They grant an accessibility permission, which is only used to notice that Google TV's home screen has opened or that Home was pressed. If Android calls it a restricted setting, they must allow that on the app's page first.
+- **Home button opens it:** in the app, Settings → Most used → Always open La mia Home. They grant an accessibility permission, which is only used to notice that Google TV's home screen has opened or that Home was pressed. If Android calls it a restricted setting, they must allow that on the app's page first. Where that page does not offer it, or the permission turns itself off again (reported from an Onn 4K), explain and ask, then run `adb shell appops set app.tvhome ACCESS_RESTRICTED_SETTINGS allow`. It lifts the lock for this app only. The person still turns the permission on themselves.
 - **Continue watching:** needs the permission to read TV listings. The app asks for it.
 - **Screensaver:** save the present one first with `adb shell settings get secure screensaver_components`.
 - **Glass effect:** how much shines through the menus at the side, under Settings → Appearance, with a preview.

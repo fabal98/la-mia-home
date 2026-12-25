@@ -289,7 +289,7 @@ class MainActivity : Activity() {
         val (mine, rest) = allEntries()
         val (tcl, others) = rest.partition { it.info?.activityInfo?.packageName?.startsWith(TCL) == true }
         val here = (mine + others + tcl).mapNotNull { e -> (e.tile ?: e.info?.let { ownTile(it.activityInfo.packageName) })?.let { it to "" } }
-        val missing = APPS.filter { t -> here.none { it.first === t } }.map { it to tr("Not installed on this TV") }
+        val missing = APPS.filter { t -> here.none { it.first.same(t) } }.map { it to tr("Not installed on this TV") }
         return (here + missing).map { (t, about) ->
             val on = { orderedApps().any { it.name == t.name } }
             Setup.Choice(t.name, about, on = on) { setOnHome(t, !on(), silent = true) }
@@ -485,7 +485,7 @@ class MainActivity : Activity() {
             { if (liveButton.visibility == View.VISIBLE) liveButton else homeButton }, { beyond() }).apply { visibility = View.GONE }
         // The padding is room for the button, which grows when it is chosen.
         val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; clipChildren = false; clipToPadding = false; setPadding(dp(12), 0, dp(12), dp(12)) }
-        texts.addView(subtitle, LinearLayout.LayoutParams(-2, dp(29)))
+        texts.addView(subtitle, LinearLayout.LayoutParams(-2, dp(if (Look.large) 34 else 29)))
         texts.addView(title, LinearLayout.LayoutParams(-2, -2).apply { topMargin = dp(12) })
         texts.addView(LinearLayout(this).apply {
             clipChildren = false; clipToPadding = false
@@ -661,17 +661,28 @@ class MainActivity : Activity() {
     private val ownTiles = HashMap<String, Tile>()
 
     /** Tile of an app that was added on the TV, in the colour of its icon. */
-    private fun ownTile(pkg: String): Tile? = try {
+    internal fun ownTile(pkg: String): Tile? = try {
         val info = packageManager.getApplicationInfo(pkg, 0)
         ownTiles.getOrPut(pkg) {
             val colour = Artwork.mainColour(packageManager.getApplicationIcon(info))
             Tile(packageManager.getApplicationLabel(info).toString(), "App", Scene.OWN, colour, Artwork.mix(colour, Color.rgb(16, 18, 24), .66f), packages = listOf(pkg))
-        }
+        }.let(::worn)
     } catch (e: Exception) { null } // no longer installed
+
+    private val wornTiles = HashMap<String, Tile>()
+    /** The app as somebody dressed it on this TV. Always the same object, as long as nothing else is chosen. */
+    private fun worn(t: Tile): Tile {
+        val s = prefs.getString("look:" + t.packages.first(), null) ?: return t
+        return wornTiles.getOrPut(t.packages.first() + s) { t.dressed(Dress.of(s)) }
+    }
+    private fun undressed(t: Tile) = APPS.firstOrNull { it.same(t) } ?: ownTiles[t.packages.first()] ?: t
+
+    /** The style of the background of one app. Somebody who chose football sees the drawing until the wall is there. */
+    internal fun styleOf(t: Tile, all: Pictures = Artwork.pictures) = t.dress.style(t.scene, all, all == Pictures.FILMS && t.dress.scene != null && Wall.of(t)?.let { Walls.there(this, it, country()) } == true)
 
     internal fun orderedApps(): List<Tile> {
         val order = prefs.getString("order", "")!!.split("|")
-        val all = APPS.filter { it.name !in names("removed") } + names("added").sorted().mapNotNull(::ownTile)
+        val all = APPS.filter { it.name !in names("removed") }.map(::worn) + names("added").sorted().mapNotNull(::ownTile)
         val mine = all.sortedBy { t -> order.indexOf(t.name).let { if (it < 0) all.size + 99 else it } }
         return if (game == null) mine else mine.sortedBy { it.name != matchApp } // in front while there is a match
     }
@@ -679,7 +690,7 @@ class MainActivity : Activity() {
     /** Puts an app on the home screen or takes it off. False if it was the last one. */
     private fun setOnHome(t: Tile, yes: Boolean, silent: Boolean = false, tell: Boolean = true): Boolean {
         if (!yes && orderedApps().size <= 1) { say(tr("At least one app has to stay on Home")); return false }
-        val builtIn = t in APPS
+        val builtIn = APPS.any(t::same)
         val key = if (builtIn) "removed" else "added"
         val id = if (builtIn) t.name else t.packages.first()
         prefs.edit().putStringSet(key, if (yes != builtIn) names(key) + id else names(key) - id).apply()
@@ -699,11 +710,11 @@ class MainActivity : Activity() {
         showTile(selected)
     }
 
-    internal fun drawing(tile: Tile, k: Float = 1f, style: Pictures = Artwork.pictures): Bitmap = when (style) {
+    internal fun drawing(tile: Tile, k: Float = 1f, style: Pictures = Artwork.pictures): Bitmap = when (val s = styleOf(tile, style)) {
         Pictures.LIGHT -> Artwork.light(tile.accent, k)
         Pictures.LOGO -> markOf(tile)?.let { Artwork.logo(tile.accent, it, k) } ?: Artwork.light(tile.accent, k)
         Pictures.FILMS -> Wall.of(tile)?.let { Walls.read(this, it, country()) }?.let { Artwork.wall(it, k) } ?: Artwork.light(tile.accent, k)
-        else -> drawn(tile, k, style)
+        else -> Artwork.draw(tile, k, s)
     }
 
     /** The logo of an app, else its icon in the largest size it has. Null when it is not on this TV. */
@@ -712,8 +723,11 @@ class MainActivity : Activity() {
         if (id != 0) Dark.recolour(BitmapFactory.decodeResource(resources, id, BitmapFactory.Options().apply { inScaled = false }), if (Look.light) Dark::ink else Dark::lettering)
         else t.packages.firstNotNullOfOrNull { p -> try { packageManager.getApplicationInfo(p, 0) } catch (e: Exception) { null } }?.let { app ->
             val icon = packageManager.getResourcesForApplication(app).getDrawableForDensity(app.icon, 640, null) ?: packageManager.getApplicationIcon(app)
-            val side = icon.intrinsicWidth.coerceIn(160, 640)
-            Dark.trimmed(Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888).also { icon.setBounds(0, 0, side, side); icon.draw(android.graphics.Canvas(it)) })
+            // Without the square it lies on; a picture that cannot be taken apart gets round corners.
+            Icon.of(icon, if (icon is android.graphics.drawable.AdaptiveIconDrawable) 640 else icon.intrinsicWidth.coerceIn(160, 640)).let { if (it.whole) Artwork.rounded(it.front) else TileFront.seen(it.front, Artwork.base) }.let { b ->
+                // Small ones grow a little, else they would be lost on the page.
+                val k = 330f / maxOf(b.width, b.height); if (k <= 1f) b else Bitmap.createScaledBitmap(b, (b.width * k).toInt(), (b.height * k).toInt(), true)
+            }
         }
     } catch (e: Exception) { null }
 
@@ -741,12 +755,12 @@ class MainActivity : Activity() {
         if (lookups.isShutdown || (w.needsKey && !Where.hasKey) || !wallsBusy.add(w)) return
         lookups.execute { val new = !isDestroyed && Walls.make(this, w, land, games); main.post { wallsBusy -= w; if (new && !isDestroyed) { if (Artwork.pictures == Pictures.FILMS) paintArt(t, again = true); wallMade?.invoke() } } }
     }
+    /** The background of an app, as it is on the page now. */
+    internal fun artOf(t: Tile) = art[t.name]
     /** What stands on the home screen, as it is chosen now. */
     internal fun homeTiles() = activeConsoles().map { it.first } + orderedApps()
     internal fun chooseClock(f: ClockFace) { ClockFace.choose(this, f); updateClock() }
     internal fun choosePictures(p: Pictures) { if (p != Artwork.pictures) { Pictures.choose(prefs, p); Artwork.pictures = p; repaint() } }
-
-    private fun drawn(tile: Tile, k: Float, style: Pictures) = if (tile.scene == Scene.OWN) try { Artwork.app(tile.accent, packageManager.getApplicationIcon(tile.packages.first()), k) } catch (e: Exception) { Artwork.draw(tile, k, style) } else Artwork.draw(tile, k, style)
 
     /** The last few backgrounds at the full size of the page. All of them would take too much of the TV's memory. */
     private val sharpArt = android.util.LruCache<String, Bitmap>(4)
@@ -762,7 +776,7 @@ class MainActivity : Activity() {
         sharpening = true
         quiet.execute {
             val big = if (match != null) gamePicture(match, Artwork.SHARP) else drawing(tile, Artwork.SHARP)
-            val fine = Artwork.backdrop(big, photo = match != null && Look.light, sharp = Artwork.SHARP, turn = match == null && !Artwork.hasLight(tile), corner = match != null || !Artwork.ownCorner); big.recycle()
+            val fine = Artwork.backdrop(big, photo = match != null && Look.light, sharp = Artwork.SHARP, turn = match == null && !Artwork.hasLight(tile, styleOf(tile)), corner = match != null || !Artwork.ownCorner(styleOf(tile))); big.recycle()
             main.post {
                 sharpening = false
                 if (!isDestroyed && art[name] === rough) { sharpArt.put(name, fine); if (shownPicture() === rough) heroFront.setImageBitmap(fine) }
@@ -776,14 +790,14 @@ class MainActivity : Activity() {
         drift.accent = if (watching >= 0 || showsGame()) null else tiles.getOrNull(selected)?.accent
         val wanted = !liveSeen && prefs.getBoolean("animated", false)
         // The three quiet styles have a movement of their own.
-        val own = Artwork.ownCorner && watching < 0 && !showsGame()
+        val own = tiles.getOrNull(selected)?.let { Artwork.ownCorner(styleOf(it)) } == true && watching < 0 && !showsGame()
         drift.running = front && wanted && !own
         main.removeCallbacks(raise)
         if (!wanted || !own) motion.leave(500)
         else if (motion.key == sceneKey()) motion.running = front
         else if (front) main.postDelayed(raise, 900)
     }
-    private fun sceneKey() = tiles.getOrNull(selected)?.let { "${it.name} ${Artwork.pictures}" }
+    private fun sceneKey() = tiles.getOrNull(selected)?.let { "${it.name} ${it.dress.text()} ${styleOf(it)}" }
 
     /** Once somebody has stayed on an app for a moment, its picture begins to move. */
     private val raise: Runnable = Runnable {
@@ -798,7 +812,7 @@ class MainActivity : Activity() {
         }
     }
     private fun sceneOf(tile: Tile): Moving {
-        val style = Artwork.pictures; fun shade(s: Pictures) = Artwork.shade(s)
+        val style = styleOf(tile); fun shade(s: Pictures) = Artwork.shade(s)
         if (style == Pictures.LOGO) markOf(tile)?.let { return MovingLogo(Artwork.Logo(tile.accent, it), shade(style)) }
         if (style == Pictures.FILMS) Wall.of(tile)?.let { Walls.reel(this, it, country()) }?.let { (reel, grid) -> return MovingWall(reel, grid, shade(style)) }
         return MovingLight(tile.accent, shade(Pictures.LIGHT))
@@ -829,7 +843,7 @@ class MainActivity : Activity() {
         if (!painting.add(tile.name)) { if (again) paintOnceMore += tile.name; return }
         painter.execute {
             val big = drawing(tile)
-            val back = Artwork.backdrop(big, turn = !Artwork.hasLight(tile), corner = !Artwork.ownCorner)
+            val style = styleOf(tile); val back = Artwork.backdrop(big, turn = !Artwork.hasLight(tile, style), corner = !Artwork.ownCorner(style))
             val still = Bitmap.createScaledBitmap(Bitmap.createBitmap(big, 400, 25, 800, 450), 400, 225, true)
             big.recycle()
             main.post {
@@ -837,7 +851,7 @@ class MainActivity : Activity() {
                 val i = tiles.indexOf(tile)
                 if (watching < 0 && i >= 0 && i == selected) showHero(i, animate = false)
                 programs.forEachIndexed { n, p -> if (tileOf(p) === tile) bindProgram(n) }
-                if (paintOnceMore.remove(tile.name)) paintArt(tile, again = true)
+                if (paintOnceMore.remove(tile.name)) paintArt(tiles.firstOrNull(tile::same) ?: tile, again = true) // as it is dressed now
             }
         }
     }
@@ -907,10 +921,13 @@ class MainActivity : Activity() {
     }
 
     private val darkPictures = HashMap<Any, Drawable>()
+    /** Tiles made from the icon or the name of an app. */
+    private val fronts = java.util.concurrent.ConcurrentHashMap<String, TileFront.Made>()
+    private val tileFront = TileFront(::outfit)
     private fun darkTiles() = !Look.light && prefs.getBoolean("dark_tiles", true)
     private fun goesDark(t: Tile) = darkTiles() && Dark.white(t.face)
     private fun faceOf(t: Tile) = if (goesDark(t) || (darkTiles() && Dark.black(t.face))) Dark.FACE else t.face
-    private val logoIds = HashMap<String, Int>()
+    private val logoIds = java.util.concurrent.ConcurrentHashMap<String, Int>()
     /** 0 when this copy of the app was built without the logo. */
     private fun logoId(t: Tile) = if (t.logo.isEmpty()) 0 else logoIds.getOrPut(t.logo) { resources.getIdentifier(t.logo, "drawable", packageName) }
     private fun logoOf(t: Tile): Drawable = if (!goesDark(t)) getDrawable(logoId(t))!! else darkPictures.getOrPut(t.logo) {
@@ -924,14 +941,21 @@ class MainActivity : Activity() {
 
     /** Fills tile i: the original logo, else the app's own banner, else its icon, else its name. */
     private fun bind(i: Int) {
-        val c = cards[i]; val t = tiles[i]; val f = faceOn(t)
+        val c = cards[i]; val t = tiles[i]
         c.view.contentDescription = t.name
+        val f = readyFace(t, wait = false) ?: run {
+            // Taking an icon apart takes a while: the page does not wait for it.
+            val first = c.logo.drawable == null; if (first) c.face.setColor(faceOf(t))
+            c.glow.setColorFilter(Artwork.mix(t.accent, Color.WHITE, .12f)); outline(c, c.view.hasFocus())
+            if (!worker.isShutdown) worker.execute { faceOn(t); main.post { if (!isDestroyed && cards.getOrNull(i) === c && tiles.getOrNull(i) === t) { bind(i); if (first) { c.logo.alpha = 0f; c.logo.animate().alpha(1f).setDuration(180) } } } }
+            return
+        }
         c.face.setColor(f.colour); c.glow.setColorFilter(Artwork.mix(t.accent, Color.WHITE, .12f))
         c.logo.setImageDrawable(f.picture)
         c.logo.scaleType = if (f.crop) ImageView.ScaleType.CENTER_CROP else ImageView.ScaleType.FIT_CENTER
         c.logo.setPadding(dp(f.x), dp(f.y), dp(f.x), dp(f.y))
         c.word.text = f.word; c.word.textSize = Look.size(wordSize(f.word))
-        c.word.setTextColor(t.ink)
+        c.word.setTextColor(Cut.readable(t.ink, f.colour))
         outline(c, c.view.hasFocus())
     }
 
@@ -939,11 +963,22 @@ class MainActivity : Activity() {
     internal fun wordSize(word: String) = if (word.length > 11) 22f else if (word.length > 9) 25f else 28f
     /** x, y: the room around the picture. */
     internal class Face(val colour: Int, val picture: Drawable?, val crop: Boolean, val x: Int, val y: Int, val word: String)
-    internal fun faceOn(t: Tile): Face {
-        val app = if (logoId(t) == 0) installed(t)?.component else null
-        val banner = app?.let { a -> try { (packageManager.getActivityBanner(a) ?: packageManager.getApplicationBanner(a.packageName))?.let { bannerOf(a.packageName, it) } } catch (e: Exception) { null } }
-        val icon = if (banner == null && app != null) packageManager.getApplicationIcon(app.packageName) else null
-        return if (logoId(t) != 0) Face(faceOf(t), logoOf(t), false, 24, 20, "") else (if (icon != null) 20 else 0).let { Face(faceOf(t), banner ?: icon, banner != null, it, it, if (banner == null && icon == null) t.name else "") }
+    internal fun faceOn(t: Tile): Face = readyFace(t, wait = true)!!
+    /** Null when it has to be made first and nobody wants to wait for that. */
+    private fun readyFace(t: Tile, wait: Boolean): Face? {
+        val look = t.dress.front; val wanted = t.dress.shade?.colour ?: 0
+        if (look == Front.AUTO && logoId(t) != 0) return Face(faceOf(t), logoOf(t), false, 24, 20, "")
+        val app = installed(t)?.component
+        val banner = if (look != Front.AUTO) null else app?.let { a -> try { (packageManager.getActivityBanner(a) ?: packageManager.getApplicationBanner(a.packageName))?.let { bannerOf(a.packageName, it) } } catch (e: Exception) { null } }
+        if (banner != null) return Face(faceOf(t), banner, true, 0, 0, "")
+        val plain = if (wanted != 0) wanted else faceOf(t)
+        if (app == null && look != Front.NAME) return Face(plain, null, false, 0, 0, t.name)
+        val key = "${t.packages.first()} ${t.dress.text()}"
+        val made = fronts[key] ?: if (!wait) return null else try {
+            if (look == Front.NAME) tileFront.name(t.name, t.ink, plain) else Icon.of(packageManager.getApplicationIcon(app!!.packageName), 216).let { i ->
+                if (look == Front.ICON_NAME) tileFront.iconAndName(i, t.name, wanted, faceOf(t), darkTiles()) else tileFront.icon(i, wanted, faceOf(t), darkTiles()) }
+        } catch (e: Exception) { return Face(plain, null, false, 0, 0, t.name) }.also { fronts[key] = it }
+        return Face(made.colour, BitmapDrawable(resources, made.picture), true, 0, 0, "")
     }
 
     // ---------- Hero ----------
@@ -997,7 +1032,7 @@ class MainActivity : Activity() {
             heroBack.visibility = if (fromLive) View.INVISIBLE else View.VISIBLE; heroFront.alpha = 0f
             heroFront.animate().alpha(1f).setDuration(450).withEndAction { heroBack.visibility = View.INVISIBLE }
         } else { heroFront.alpha = 1f; heroBack.visibility = View.INVISIBLE }
-        if (animate && Artwork.pictures == Pictures.FILMS && filter == null && watching < 0 && !showsGame() && prefs.getBoolean("animated", false)) settle.start()
+        if (animate && styleOf(tiles[selected]) == Pictures.FILMS && filter == null && watching < 0 && !showsGame() && prefs.getBoolean("animated", false)) settle.start()
     }
 
     private fun updateState() {
@@ -1253,15 +1288,12 @@ class MainActivity : Activity() {
         val apps = orderedApps().filter { installed(it) != null || (demo != null && logoId(it) != 0) }
         apps.forEachIndexed { i, t ->
             val frame = GradientDrawable().apply { cornerRadius = dp(13).toFloat() }
-            val v = FrameLayout(this).apply {
+            val v = FrameLayout(this).apply dock@{
                 isFocusable = true; isClickable = true; foreground = frame; contentDescription = t.name; clipToOutline = true
                 background = GradientDrawable().apply { cornerRadius = dp(13).toFloat(); setColor(faceOf(t)) }
                 addView(ImageView(context).apply {
-                    if (logoId(t) != 0) { setImageDrawable(logoOf(t)); scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(dp(13), dp(10), dp(13), dp(10)) }
-                    else installed(t)?.component?.let { a ->
-                        scaleType = ImageView.ScaleType.CENTER_CROP
-                        setImageDrawable(try { (packageManager.getActivityBanner(a) ?: packageManager.getApplicationBanner(a.packageName))?.let { bannerOf(a.packageName, it) } ?: packageManager.getApplicationIcon(a.packageName) } catch (e: Exception) { null })
-                    }
+                    val f = faceOn(t); (this@dock.background as GradientDrawable).setColor(f.colour); setImageDrawable(f.picture)
+                    if (f.crop) scaleType = ImageView.ScaleType.CENTER_CROP else { scaleType = ImageView.ScaleType.FIT_CENTER; setPadding(dp(13), dp(10), dp(13), dp(10)) }
                 }, FrameLayout.LayoutParams(-1, -1))
                 setOnClickListener { open(t) }
                 setOnFocusChangeListener { v, f ->
@@ -1278,7 +1310,7 @@ class MainActivity : Activity() {
         dockRow.visibility = if (apps.isEmpty()) View.GONE else View.VISIBLE
     }
 
-    private fun tileOf(p: Program) = APPS.firstOrNull { p.pkg in it.packages }
+    private fun tileOf(p: Program) = APPS.firstOrNull { p.pkg in it.packages }?.let(::worn)
 
     private fun appName(p: Program) = tileOf(p)?.name
         ?: try { packageManager.getApplicationLabel(packageManager.getApplicationInfo(p.pkg, 0)).toString() } catch (e: Exception) { "" }
@@ -1457,7 +1489,7 @@ class MainActivity : Activity() {
         if (prefs.getBoolean("held", false)) return LABEL
         val now = System.currentTimeMillis(); val since = prefs.getLong("hint_since", 0L)
         if (since == 0L) prefs.edit().putLong("hint_since", now).apply() else if (now - since > 7 * 24 * 3_600_000L) return LABEL
-        return tr("Hold OK on an app: move or remove") + "   \u00B7   \u25C0 " + tr("Menu")
+        return tr("Hold OK on an app: move, change, remove") + "   \u00B7   \u25C0 " + tr("Menu")
     }
 
 
@@ -1467,9 +1499,41 @@ class MainActivity : Activity() {
         val app = installed(t)
         showPanel(t.name, "", listOfNotNull(
             tr("Move") to { closePanel(); startMove() },
+            tr("Change picture") to { dressApp(t, { cards[selected].view }) { closePanel() } },
             tr("Remove from Home") to { closePanel(); if (setOnHome(t, false, tell = false)) { cards[selected].view.requestFocus(); removed(t, { cards[selected].view }) { tiles.indexOfFirst { it.name == t.name }.let { i -> if (i >= 0) { select(i, animate = false); cards[i].view.requestFocus() } } } } },
             app?.let { tr("App info") to { closePanel(); appInfo(it.component!!.packageName) } },
         )) { cards[selected].view }
+    }
+
+    /** How one app looks: its tile, its colour and what lies behind it. The small TV shows each choice before it is made. */
+    private fun dressApp(t: Tile, from: () -> View?, at: Int = 0, done: () -> Unit) {
+        val plain = undressed(t); val now = t.dress
+        fun again(to: Dress, line: Int) = dressApp(wear(t, to), from, line, done)
+        fun <T> choose(line: Int, name: String, about: List<String>, all: List<T>, chosen: T, label: (T) -> String, with: (T) -> Dress) {
+            val preview = Preview(this, t)
+            showPanel(name, "", all.map { x -> label(x) + (if (x == chosen) "   \u2713" else "") to { again(with(x), line) } }, start = maxOf(0, all.indexOf(chosen)), about = about,
+                beside = preview, reached = { preview.wear(plain.dressed(with(all[it]))) }, slide = false, back = from)
+            all.forEachIndexed { i, x -> (x as? Shade)?.let { panelButtons[i].setCompoundDrawables(null, null, Dot(it.colour, dp(22)).apply { setBounds(0, 0, dp(22), dp(22)) }, null) } }
+            panelUp = { dressApp(t, from, line, done) }
+        }
+        val shades = listOf<Shade?>(null) + Shade.values(); val scenes = listOf<Scene?>(null) + Dress.SCENES
+        showPanel(t.name, tr("Only for this app. All others stay as they are."), listOfNotNull(
+            tr("Tile") + ":  " + now.front.title to { choose(0, tr("Tile"), emptyList(), Front.values().toList(), now.front, { it.title }) { now.copy(front = it) } },
+            tr("Colour") + ":  " + (now.shade?.title ?: tr("Automatic")) to { choose(1, tr("Colour"), shades.map { tr("For the light around the app, and for its tile when that shows the icon or the name.") }, shades, now.shade, { it?.title ?: tr("Automatic") }) { now.copy(shade = it) } },
+            tr("Background") + ":  " + Dress.title(now.scene) to { choose(2, tr("Background"), emptyList(), scenes, now.scene, Dress::title) { now.copy(scene = it) } },
+            tr("Done") to done,
+            if (now != Dress.NONE) tr("Set all to automatic") to { again(Dress.NONE, 0) } else null,
+        ), start = at, beside = Preview(this, t), slide = false, back = from)
+        panelUp = done
+    }
+
+    /** Dresses an app and shows it that way at once. */
+    private fun wear(t: Tile, d: Dress): Tile {
+        prefs.edit().apply { if (d == Dress.NONE) remove("look:" + t.packages.first()) else putString("look:" + t.packages.first(), d.text()) }.apply()
+        val new = worn(undressed(t)); val i = tiles.indexOfFirst(t::same)
+        if (i >= 0) { tiles[i] = new; bind(i); if (i == selected) select(i, animate = false) }
+        paintArt(new, again = true); loadWalls()
+        return new
     }
 
     private fun appInfo(pkg: String) = launch(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg")), tr("Info not available"))
@@ -2075,7 +2139,7 @@ class MainActivity : Activity() {
     private fun helpText() = LinearLayout(this).apply {
         orientation = LinearLayout.VERTICAL
         listOf(
-            tr("Hold OK on an app") to tr("Move it, or take it off the home screen."),
+            tr("Hold OK on an app") to tr("Move it, change its picture, or take it off the home screen."),
             tr("Hold OK in Continue watching") to tr("Takes the title out of the row."),
             "\u25C0  " + tr("Left") to if (hasPorts) tr("From the first app: the menu with search, all apps, HDMI inputs and settings.") else tr("From the first app: the menu with search, all apps and settings."),
             "\u25BC  " + tr("Down") to tr("From the apps: Continue watching."),
@@ -2246,7 +2310,7 @@ class MainActivity : Activity() {
                     start = Glass.now.ordinal, about = all.map { it.about }, beside = preview, reached = { preview.menu = all[it] }) { v }
             }
             switch(R.drawable.ic_motion, tr("Animated background"), tr("The picture behind the apps moves gently"), "animated", false) { planDrift() }
-            if (!Look.light) switch(R.drawable.ic_contrast, tr("Dark background for logos"), tr("For logos on white, like Netflix and YouTube"), "dark_tiles") { synchronized(darkPictures) { darkPictures.clear() }; tiles.indices.forEach(::bind) }
+            if (!Look.light) switch(R.drawable.ic_contrast, tr("Dark background for logos"), tr("For logos on white, like Netflix and YouTube"), "dark_tiles") { synchronized(darkPictures) { darkPictures.clear(); fronts.clear() }; tiles.indices.forEach(::bind) }
             switch(R.drawable.ic_evening, tr("Evening light"), tr("Warmer and darker colours in the evening"), "evening") { updateClock() }
             fun hours(name: String, about: String, key: String, usual: Int, all: List<Int>) = line(R.drawable.ic_clock, name, about, { Clock.hour(prefs.getInt(key, usual)) }, shown = { prefs.getBoolean("evening", true) }) { v ->
                 showPanel(name, about, all.map { h -> Clock.hour(h) + (if (h == prefs.getInt(key, usual)) "   \u2713" else "") to { prefs.edit().putInt(key, h).apply(); closePanel(); updateClock() } }, start = maxOf(0, all.indexOf(prefs.getInt(key, usual)))) { v }
@@ -2582,7 +2646,7 @@ class MainActivity : Activity() {
             if (r == null && demo?.contains("apps") != true) null else Entry(t.name, r, t)
         }
         val taken = mine.flatMap { it.tile!!.packages }
-        val rest = found.values.filter { it.activityInfo.packageName !in taken }.map { r -> Entry(r.loadLabel(packageManager).toString(), r, APPS.firstOrNull { r.activityInfo.packageName in it.packages }) }
+        val rest = found.values.filter { it.activityInfo.packageName !in taken }.map { r -> Entry(r.loadLabel(packageManager).toString(), r, APPS.firstOrNull { r.activityInfo.packageName in it.packages }?.let(::worn)) }
         return mine to rest.sortedBy { it.name.lowercase() }
     }
 
@@ -2641,7 +2705,7 @@ class MainActivity : Activity() {
         val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val head = LinearLayout(this).apply { gravity = Gravity.BOTTOM; setPadding(dp(104), dp(34), 0, dp(12)) }
         head.addView(text(40f, weight = 600).apply { text = tr("All apps") })
-        head.addView(text(16f, tone(150, 255, 255, 255)).apply { text = tr("%s installed", mine.size + rest.size) + "   \u00B7   " + tr("Hold OK on an app: add, move or remove") }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(16); bottomMargin = dp(7) })
+        head.addView(text(16f, tone(150, 255, 255, 255)).apply { text = tr("%s installed", mine.size + rest.size) + "   \u00B7   " + tr("Hold OK on an app: add, move, change, remove") }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(16); bottomMargin = dp(7) })
         page.addView(head)
         page.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         allApps.removeAllViews()
@@ -2658,17 +2722,23 @@ class MainActivity : Activity() {
         val tile = e.tile ?: pkg?.let(::ownTile) ?: return
         showPanel(e.name, if (onHome) tr("On Home") else tr("Not on Home"), listOfNotNull(
             if (onHome) tr("Move") to { closePanel(); closeAllApps(); val i = tiles.indexOfFirst { it.name == tile.name }; if (i >= 0) { select(i, animate = false); cards[i].view.requestFocus(); main.post { if (cards.getOrNull(i)?.view?.hasFocus() == true) startMove() } } } else null,
+            if (onHome) tr("Change picture") to { dressApp(tile, { c.view }) { closePanel(); openAllApps(pkg) } } else null,
             (if (onHome) tr("Remove from Home") else tr("Add to Home")) to { closePanel(); if (setOnHome(tile, !onHome, tell = !onHome)) { openAllApps(pkg); if (onHome) removed(tile, { currentFocus }) { openAllApps(pkg) } } },
             pkg?.let { tr("App info") to { closePanel(); appInfo(it) } },
         )) { c.view }
     }
 
-    /** Logo or banner fills the tile; an app that only has an icon gets it beside its name, on its own colour. */
+    /** Logo or banner fills the tile; an app that only has an icon gets it beside its name, on the colour of the icon. */
     private fun bindEntry(c: Card, e: Entry) {
         c.view.contentDescription = e.name
         outline(c, false)
         fun tint(accent: Int) { c.view.tag = accent; c.glow.setColorFilter(Artwork.mix(accent, Color.WHITE, .12f)) }
         val t = e.tile
+        if (t != null && (t.dress.front != Front.AUTO || (t.dress.shade != null && logoId(t) == 0))) {
+            tint(t.accent); val f = faceOn(t)
+            c.face.setColor(f.colour); c.logo.setImageDrawable(f.picture); c.word.apply { text = f.word; textSize = Look.size(wordSize(f.word)); setTextColor(Cut.readable(t.ink, f.colour)) }
+            return
+        }
         if (t != null && logoId(t) != 0) {
             tint(t.accent); c.face.setColor(faceOf(t))
             c.logo.setImageDrawable(logoOf(t)); c.logo.scaleType = ImageView.ScaleType.FIT_CENTER; c.logo.setPadding(dp(24), dp(20), dp(24), dp(20))
@@ -2680,19 +2750,13 @@ class MainActivity : Activity() {
         val info = e.info?.activityInfo ?: return
         worker.execute {
             val banner = info.loadBanner(packageManager)?.let { bannerOf(info.packageName, it) }
-            val picture = banner ?: info.loadIcon(packageManager)
-            val colour = Artwork.mainColour(picture)
+            val icon = if (banner == null) info.loadIcon(packageManager) else null
+            val colour = Artwork.mainColour(banner ?: icon!!)
+            val made = icon?.let { tileFront.iconAndName(Icon.of(it, 216), e.name, 0, Artwork.mix(colour, Color.rgb(16, 18, 24), .66f), darkTiles()) }
             main.post {
                 c.word.text = ""
                 if (t == null) tint(colour)
-                if (banner != null) c.logo.setImageDrawable(banner) else {
-                    c.face.setColor(Artwork.mix(colour, Color.rgb(16, 18, 24), .66f))
-                    c.view.addView(LinearLayout(this).apply {
-                        gravity = Gravity.CENTER; setPadding(dp(14), 0, dp(14), 0)
-                        addView(ImageView(context).apply { setImageDrawable(picture) }, LinearLayout.LayoutParams(dp(42), dp(42)))
-                        addView(text(16f, weight = 600).apply { text = e.name; maxLines = 2; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(96) }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = dp(10) })
-                    }, FrameLayout.LayoutParams(-1, -1))
-                }
+                c.logo.setImageDrawable(banner ?: BitmapDrawable(resources, made!!.picture)); made?.let { c.face.setColor(it.colour) }
             }
         }
     }

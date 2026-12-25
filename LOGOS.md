@@ -41,7 +41,7 @@ Everything works without them. If you like it that way, there is nothing to do.
 
 4. Build and install the app again.
 
-For another app, write a name of your own at its tile in [`Tile.kt`](app/src/main/java/app/tvhome/Tile.kt), such as `logo = "logo_plex"`, and give the file the same name. Only small letters, numbers and `_` are allowed.
+An app without a logo here still looks right: its tile is made from its icon, and "Change picture" on the TV offers others. For a real logo, write a name of your own at its tile in [`Tile.kt`](app/src/main/java/app/tvhome/Tile.kt), such as `logo = "logo_plex"`, and give the file the same name. Only small letters, numbers and `_` are allowed.
 
 Git ignores this folder, so the logos stay on your computer. An app that you built with them contains them: keep it for yourself.
 

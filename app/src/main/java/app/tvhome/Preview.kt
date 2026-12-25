@@ -19,7 +19,7 @@ import java.util.Date
  * A small TV with the home screen of this TV on it: its own apps, in front of the pictures that are about to be chosen.
  * Everything is measured as on the home screen, which is 960 wide.
  */
-internal class Preview(private val a: MainActivity) : View(a) {
+internal class Preview(private val a: MainActivity, of: Tile? = null) : View(a) {
     /** Another clock than the one that is chosen. */
     var clock = ClockFace.now
         set(v) { field = v; invalidate() }
@@ -28,17 +28,19 @@ internal class Preview(private val a: MainActivity) : View(a) {
         set(v) { field = v; invalidate() }
     private val panes = HashMap<Bitmap, Bitmap>()
     private val hands = ClockArt(a::outfit)
-    private val tiles = a.homeTiles()
+    private val tiles = a.homeTiles().toMutableList()
     /** The first app whose wall can be shown, so that all styles are seen behind the same one. The badges wait for the matches. */
-    private val at = tiles.indexOfFirst { t -> Wall.of(t).let { it != null && it != Wall.BADGES && (Where.hasKey || !it.needsKey) } }.coerceAtLeast(0)
-    private val tile = tiles.getOrNull(at)
-    private val faces by lazy { tiles.drop(maxOf(0, at - 1)).take(6).map { t -> a.faceOn(t).let { f -> f to f.picture?.let { it.constantState?.newDrawable(resources) ?: it } } } }
+    private val at = (if (of != null) tiles.indexOfFirst(of::same) else tiles.indexOfFirst { t -> t.dress.scene == null && Wall.of(t).let { it != null && it != Wall.BADGES && (Where.hasKey || !it.needsKey) } }).coerceAtLeast(0)
+    private val tile get() = tiles.getOrNull(at)
+    private fun faceOf(t: Tile) = a.faceOn(t).let { f -> f to f.picture?.let { it.constantState?.newDrawable(resources) ?: it } }
+    private val faces by lazy { tiles.drop(maxOf(0, at - 1)).take(6).map(::faceOf).toMutableList() }
     private val first = maxOf(0, at - 1)
     private val icons by lazy { listOf(R.drawable.ic_home to 54f, R.drawable.ic_search to 101f, R.drawable.ic_apps to 149f, R.drawable.ic_input to 197f, R.drawable.ic_settings to 487f).filter { a.hasPorts || it.first != R.drawable.ic_input }.map { (id, y) -> a.getDrawable(id)!!.mutate().apply { setTint(tone(if (id == R.drawable.ic_home) 255 else 170, 255, 255, 255)); setBounds(24, (y - 10).toInt(), 44, (y + 10).toInt()) } } }
     private val halo = Artwork.halo(88, 50, 17, 8f)
 
-    private val made = HashMap<Pictures, Bitmap>()
-    private var wanted: Pictures? = null
+    private val made = HashMap<String, Bitmap>()
+    private var style = Artwork.pictures
+    private var wanted: String? = null
     private var now: Bitmap? = null
     private var old: Bitmap? = null
     private var fade = 1f
@@ -47,28 +49,35 @@ internal class Preview(private val a: MainActivity) : View(a) {
     init { a.prepare(200, 220, 300, 600, 700);
         outlineProvider = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) = o.setRoundRect(0, 0, v.width, v.height, a.dp(16).toFloat()) }
         clipToOutline = true; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+        // What is on the page stands there until the present choice has been drawn.
+        if (of != null) { now = tile?.let(a::artOf); show(style) }
     }
 
     fun show(style: Pictures) {
-        if (style == wanted) return
-        wanted = style; made[style]?.let(::put) ?: load(style)
+        this.style = style; val key = key(); if (key == wanted) return
+        wanted = key; made[key]?.let(::put) ?: load()
     }
+    /** What decides how the background looks. */
+    private fun key() = tile?.let { "${a.styleOf(it, style)} ${Wall.of(it)} ${it.scene} ${it.accent}" }
 
-    private fun load(style: Pictures) {
-        val t = tile ?: return
+    /** The app in the middle, in other clothes. */
+    fun wear(t: Tile) { if (at !in tiles.indices) return; faces[at - first] = faceOf(t); tiles[at] = t; show(style); invalidate() }
+
+    private fun load() {
+        val t = tile ?: return; val key = wanted ?: return; val style = a.styleOf(t, style)
         if (a.quiet.isShutdown) return
         a.quiet.execute {
             // Somebody who runs through the list does not wait for what was passed.
-            if (style != wanted) return@execute
+            if (key != wanted) return@execute
             val b = try { a.drawing(t, SIZE, style).let { big -> Artwork.backdrop(big, sharp = SIZE, turn = !Artwork.hasLight(t, style), corner = !Artwork.ownCorner(style)).also { big.recycle() } } } catch (e: Exception) { return@execute }
             val missing = style == Pictures.FILMS && !a.hasWall(t)
-            a.main.post { if (isAttachedToWindow) { made[style] = b; if (style == wanted) put(b); if (missing) a.makeWall(t) } }
+            a.main.post { if (isAttachedToWindow) { if (made.size > 5) made.clear(); made[key] = b; if (key == wanted) put(b); if (missing) a.makeWall(t) } }
         }
     }
 
     private fun put(b: Bitmap) { if (b === now) return; old = now; now = b; if (old == null) { fade = 1f; invalidate() } else fading.start() }
 
-    override fun onAttachedToWindow() { super.onAttachedToWindow(); a.wallMade = { made.remove(Pictures.FILMS); if (wanted == Pictures.FILMS) load(Pictures.FILMS) } }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); a.wallMade = { made.keys.removeAll { it.startsWith(Pictures.FILMS.name) }; if (wanted?.startsWith(Pictures.FILMS.name) == true) load() } }
     override fun onDetachedFromWindow() { super.onDetachedFromWindow(); fading.cancel(); a.wallMade = null; made.clear(); panes.clear(); old = null; now = null; wanted = null }
 
     private val pic = Paint(Paint.FILTER_BITMAP_FLAG)
@@ -89,7 +98,7 @@ internal class Preview(private val a: MainActivity) : View(a) {
         now?.let { pic.alpha = (255 * fade).toInt(); c.drawBitmap(it, null, r, pic) }
         icons.forEach { it.draw(c) }
         val date = Date()
-        hands.draw(c, clock, date, 912f, 30f, 1f, if (clock == ClockFace.COLOUR && tile != null) ClockFace.tint(tile.accent) else INK)
+        hands.draw(c, clock, date, 912f, 30f, 1f, tile?.takeIf { clock == ClockFace.COLOUR }?.let { ClockFace.tint(it.accent) } ?: INK)
         c.words(ClockFace.day(clock, date), 912f, 48f + hands.height(clock, 1f), 14f, 400, tone(215, 255, 255, 255), Paint.Align.RIGHT)
         tile?.let { t -> c.words(t.name, 104f, 224f, if (t.name.length <= 14) 48f else 36f, 600, spacing = -.025f) }
         c.save(); c.clipRect(68f, 0f, 960f, 540f)
@@ -138,7 +147,7 @@ internal class Preview(private val a: MainActivity) : View(a) {
         }
         r.set(x, y, x + 176, y + 99); shape.color = f.colour; c.drawRoundRect(r, 16f, 16f, shape)
         if (picture != null) place(c, picture, f, x, y)
-        if (f.word.isNotEmpty()) c.words(f.word, x + 88, y + 59, a.wordSize(f.word), 700, tiles[first + i].ink, Paint.Align.CENTER, -.02f)
+        if (f.word.isNotEmpty()) c.words(f.word, x + 88, y + 59, a.wordSize(f.word), 700, Cut.readable(tiles[first + i].ink, f.colour), Paint.Align.CENTER, -.02f)
         shape.style = Paint.Style.STROKE; shape.strokeWidth = if (chosen) 2.5f else 1f; shape.color = tone(if (chosen) 235 else 28, 255, 255, 255)
         r.set(x, y, x + 176, y + 99); c.drawRoundRect(r, 16f, 16f, shape); shape.style = Paint.Style.FILL
         c.restore()

@@ -149,19 +149,9 @@ object Artwork {
         drawArc(cx - r, cy - r, cx + r, cy + r, 20f, 130f, false, paint { style = Paint.Style.STROKE; strokeWidth = 4f; color = alpha(tint, 215); maskFilter = blur(2.4f) })
     }
 
-    /** Background of an app that was added on the TV: its own icon, floating in light of its colour. */
-    fun app(accent: Int, icon: android.graphics.drawable.Drawable, k: Float = 1f): Bitmap = page(k).also { b ->
-        val page = Canvas(b).apply { scale(k, k) }
-        page.apply {
-            drawColor(Color.rgb(8, 9, 12))
-            glow(FX + 60, FY, 640f, mix(accent, Color.BLACK, .2f), 165)
-            glow(1240f, 520f, 420f, mix(accent, Color.rgb(50, 60, 170), .6f), 90)
-            dust(Random(accent), 34, accent)
-            glow(FX, FY, 230f, mix(accent, Color.WHITE, .25f), 150)
-            drawOval(FX - 105, FY + 132, FX + 105, FY + 158, paint { color = alpha(Color.BLACK, 150); maskFilter = blur(16f) })
-            val r = 108
-            icon.mutate().apply { setBounds((FX - r).toInt(), (FY - r).toInt(), (FX + r).toInt(), (FY + r).toInt()); draw(page) }
-        }
+    /** An icon that is a whole picture, with round corners. */
+    fun rounded(b: Bitmap): Bitmap = Bitmap.createBitmap(b.width, b.height, Bitmap.Config.ARGB_8888).also {
+        val r = b.width * .2f; Canvas(it).drawRoundRect(0f, 0f, b.width.toFloat(), b.height.toFloat(), r, r, Paint(Paint.ANTI_ALIAS_FLAG).apply { shader = BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP) })
     }
 
     /** Quiet page background: a wide glow of one colour from the top right. Small, as it is only soft light. */
@@ -219,7 +209,7 @@ object Artwork {
             Scene.EQUALIZER -> if (light) R.drawable.scene_equalizer_light else R.drawable.scene_equalizer
             Scene.VINYL -> if (light) R.drawable.scene_vinyl_light else R.drawable.scene_vinyl
             Scene.SHIELD -> if (light) R.drawable.scene_shield_light else R.drawable.scene_shield
-            Scene.PAD, Scene.DECK, Scene.OWN -> 0
+            Scene.PAD, Scene.DECK, Scene.OWN, Scene.LIGHT -> 0
         }
     }
     /** True for pictures that have a light version of their own, so that nothing has to be turned round. */
@@ -620,7 +610,7 @@ object Artwork {
                 c.restore(); c.drawPath(view, paint { style = Paint.Style.STROKE; strokeWidth = 1.2f; color = alpha(Color.BLACK, 170) })
                 c.restore()
             }
-            Scene.OWN -> light(a)
+            Scene.OWN, Scene.LIGHT -> light(a)
             Scene.SHIELD -> {
                 light(Color.rgb(30, 190, 255))
                 val x = FX; val y = FY - 8
