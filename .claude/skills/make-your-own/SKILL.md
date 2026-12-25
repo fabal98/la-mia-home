@@ -28,6 +28,7 @@ Get the app as it is running on an emulator first. Then, for each wish: change i
 | Wish | Where |
 | --- | --- |
 | Other apps, order, colours, names | `Tile.kt` |
+| Original logos on the tiles | [`LOGOS.md`](../../../LOGOS.md): where to find them, size and names |
 | Backgrounds of the apps | `Artwork.kt` for the drawings, `Pictures.kt` for the other styles and the walls, `Motion.kt` for how they move, 3D ones in `tools/pictures/` |
 | Light and dark | `Look.kt` |
 | Another language | a new file like `German.kt`, `Lang.kt`, `res/values-…/strings.xml` |
@@ -50,7 +51,7 @@ Someone who wants a home screen of their own, not this one, should also get thei
 
 - Apps decide what they share. Netflix and others show only some titles in "Continue watching".
 - Nobody can put a new home screen on every TV. Some makers block replacing it; opening ours on top is the gentle way.
-- Logos belong to their owners. Fine at home, not in a public repository.
+- Logos belong to their owners, so this project comes without them. They stay on the computer of the person and never go into a public repository.
 
 ## 6. On the TV
 

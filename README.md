@@ -30,6 +30,8 @@
 
 <sub>Left: a TCL TV with its original home screen. The account letter and the last watched title are hidden.</sub>
 
+> **Your tiles may look a little different.** The pictures here show original logos. Those files belong to the companies, so they are not part of this project. Without them you see the banner that each app brings with it, and a console shows its name. Everything works the same, and you or your AI can add the logos on your own computer: [how to get the logos](LOGOS.md).
+
 ## What it does
 
 - **Home screen.** Large app tiles, with a picture in Full HD behind each app. A console gets its own tile, in front, while it is switched on.
@@ -199,6 +201,7 @@ In Claude Code the two skills are found by themselves: `/install-on-tv` and `/ma
 Things you can ask for, in your own words:
 
 - "Put Plex and Apple TV first and take DAZN out."
+- "Get me the logos for my tiles, as in the pictures."
 - "Make the backgrounds green and the letters larger."
 - "Add Polish."
 - "Here is a photo of my TV. Make the home screen look like this other picture."
@@ -232,7 +235,7 @@ build.folder=/path/to/a/folder
 
 You can also type a key in on the TV, under **Settings → Films and series → Film details (TMDB key)**. That one stays on the TV and is in no backup.
 
-**Logos.** Installed apps show their own banner. To use pictures of your own, put them in `app/src/personal/res/drawable-nodpi/` under the names found in `Tile.kt`, such as `logo_ps5.png`.
+**Logos.** Installed apps show their own banner. The original logos in the pictures above are trademarks and not part of this project. [LOGOS.md](LOGOS.md) explains where to find them, which size and name they need, and how your AI can help.
 
 **Pictures.** The drawings behind the apps are made in [`Artwork.kt`](app/src/main/java/app/tvhome/Artwork.kt), the other styles and the walls in [`Pictures.kt`](app/src/main/java/app/tvhome/Pictures.kt), how they move in [`Motion.kt`](app/src/main/java/app/tvhome/Motion.kt), the painted landscapes in [`Painted.kt`](app/src/main/java/app/tvhome/Painted.kt). The 3D ones, still in development, are computed: their scenes are in [`tools/pictures`](tools/pictures) and can be computed again on a Mac.
 

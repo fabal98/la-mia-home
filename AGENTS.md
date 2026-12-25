@@ -6,6 +6,7 @@ What do they want?
 
 - **To have it on their TV:** follow [`.claude/skills/install-on-tv/SKILL.md`](.claude/skills/install-on-tv/SKILL.md).
 - **To go back, or to save and bring back settings:** follow [`RESTORE.md`](RESTORE.md).
+- **To have the original logos on the tiles, as in the pictures:** follow [`LOGOS.md`](LOGOS.md).
 - **To change it, or to build their own home screen from it:** follow [`.claude/skills/make-your-own/SKILL.md`](.claude/skills/make-your-own/SKILL.md).
 
 ## On a real TV

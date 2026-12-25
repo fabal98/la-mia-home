@@ -23,6 +23,8 @@ Write the answers to `local.properties` (see the README). Look up the coordinate
 
 For film pages and "where to watch", a free TMDB key is needed. Create an empty `tmdb-key.txt`, explain where to get the key, and let the person paste it **into the file**. The app works without it.
 
+The logos in the pictures of the project are not part of it, because they belong to the companies. Say so before the person wonders: apps show their own banner, consoles their name. Offer to get the logos, and if they want that, follow [`LOGOS.md`](../../../LOGOS.md) before you build. It can also be done later.
+
 ## 3. Connect the TV
 
 The person does this part on the TV:
