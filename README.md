@@ -140,7 +140,8 @@ They move on the TV. [See them move on the website](https://fabal98.github.io/la
 
 This is a young project made for one living room. Please read this before you install it:
 
-- It has been tested on **only one real TV** (TCL 75C89L, Google TV) and on the Android TV emulator. The [list of tested TVs](TESTED.md) is waiting for yours. The version on that TV was 0.11. Everything newer has so far only run on the emulator. On other TVs, some things may look or work differently. On the TV it starts in about half a second and uses about 120 MB of memory.
+- It has been tested on **only one real TV** (TCL 75C89L, Google TV) and on the Android TV emulator. The [list of tested TVs](TESTED.md) is waiting for yours. Version 0.17 was installed there over 0.11 and kept all settings. The home screen, the menu, the settings and the Home button were checked. The newer pictures, clocks, film pages and screensavers have so far only been seen on the emulator. On other TVs, some things may look or work differently.
+- **How smooth it is:** on that TV, with the same key presses in both, 0.3% of the pictures came late while moving through the apps, and 3.9% on Google TV's own home screen. Moving up and down it was 1.6% and 2.4%. Google TV needs less time for each picture (18 ms, here 24 ms). This was one short test, and the two screens show different things. The app used about 90 to 120 MB of memory.
 - There is **no ready-made app to download** yet. You build it yourself, or [let your AI do it](#let-your-ai-do-it).
 - The translations were made with an AI. Corrections by native speakers are very welcome.
 - The list of starting apps is in the code ([`Tile.kt`](app/src/main/java/app/tvhome/Tile.kt)). Others can be added on the TV by holding OK in "All apps".
