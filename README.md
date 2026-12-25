@@ -82,6 +82,14 @@ These are in the app and can be switched on under Settings, but they are not fin
 
 They move on the TV. [See them move on the website](https://fabal98.github.io/la-mia-home/#p-style).
 
+**Six clocks, and a preview before you choose**
+
+| | |
+| --- | --- |
+| ![Clock with hands on the home screen](docs/images/clock-dial.webp) | ![Hours above the minutes](docs/images/clock-stacked.webp) |
+| ![Clock in the colour of the app](docs/images/clock-colour.webp) | ![Another clock on the screensaver](docs/images/saver-clock.webp) |
+| ![A small TV in the settings shows the clock](docs/images/clock-preview.webp) | ![A small TV shows the screensaver](docs/images/saver-preview.webp) |
+
 **A drawing for every app**
 
 | | |
@@ -124,7 +132,7 @@ They move on the TV. [See them move on the website](https://fabal98.github.io/la
 | | |
 | --- | --- |
 | ![Last question of the setup: your sport](docs/images/setup.webp) | ![Home screen in German](docs/images/german.webp) |
-| ![Volume](docs/images/volume.webp) | |
+| ![A question of the setup: the clock style](docs/images/setup-clock.webp) | ![Volume](docs/images/volume.webp) |
 
 <sub>The games on the console page and the live match Bologna – Juventus are invented for the pictures. In the app you see the real ones.</sub>
 
