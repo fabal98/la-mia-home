@@ -40,7 +40,7 @@ internal class Preview(private val a: MainActivity) : View(a) {
     private var fade = 1f
     private val fading = ValueAnimator.ofFloat(0f, 1f).apply { duration = 240; addUpdateListener { fade = it.animatedValue as Float; invalidate() } }
 
-    init {
+    init { a.prepare(200, 220, 300, 600, 700);
         outlineProvider = object : ViewOutlineProvider() { override fun getOutline(v: View, o: Outline) = o.setRoundRect(0, 0, v.width, v.height, a.dp(16).toFloat()) }
         clipToOutline = true; importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
     }

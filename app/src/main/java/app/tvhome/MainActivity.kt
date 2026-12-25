@@ -373,6 +373,8 @@ class MainActivity : Activity() {
     /** The font in each weight, made once: a TV takes about 11 ms for it, and a page has dozens of texts. */
     private val weights = HashMap<Int, android.graphics.Typeface>()
     internal fun outfit(weight: Int) = weights.getOrPut(weight) { android.graphics.Paint().apply { typeface = outfit; fontVariationSettings = "'wght' $weight" }.typeface }
+    /** Prepares letterings away from the screen: the first use of a weight takes longer than a frame. */
+    internal fun prepare(vararg all: Int) { all.filter { it !in weights }.forEach { w -> quiet.execute { val t = android.graphics.Paint().apply { typeface = outfit; fontVariationSettings = "'wght' $w" }.typeface; main.post { if (w !in weights) weights[w] = t } } } }
 
     /** weight: 100 (thin) to 900 (black). */
     internal fun text(size: Float, color: Int = INK, weight: Int = 400) = TextView(this).apply {
