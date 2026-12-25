@@ -126,6 +126,14 @@
   .hour { position: absolute; inset: 13% 0 auto; text-align: center; font-weight: 200; font-size: clamp(5.5rem, 14vw, 13rem); line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; text-shadow: 0 .1em .5em rgb(8 9 12 / .4); }
   .hour b { font-weight: inherit; }
   .hour span { display: block; margin-bottom: .5rem; font-weight: 500; font-size: 1.1875rem; letter-spacing: 0; }
+  .cue { display: flex; width: fit-content; align-items: center; gap: .6rem; margin: 1.5rem auto 0; padding: .7rem 1.2rem; border-radius: 99rem; background: rgb(8 9 12 / .62); font-weight: 500; font-size: 1.0625rem; line-height: 1.3; font-style: normal; letter-spacing: 0; text-shadow: none; transition: opacity .5s; }
+  .cue.gone { opacity: 0; }
+  .cue svg { width: 1.15rem; height: 1.15rem; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; animation: nudge 1.8s var(--ease) infinite; }
+  .cue.gone svg { animation: none; }
+  @keyframes nudge { 0%, 100% { transform: translateY(-.12rem); } 50% { transform: translateY(.2rem); } }
+  .course { position: absolute; left: 50%; translate: -50%; bottom: clamp(1rem, 3vh, 2rem); width: min(92rem, 100% - clamp(2.5rem, 9vw, 9rem)); height: 3px; border-radius: 3px; background: rgb(255 255 255 / .22); overflow: hidden; }
+  .course::before { content: ""; position: absolute; inset: 0; background: #fff; transform: scaleX(var(--way, 0)); transform-origin: left; }
+  html:not(.js) .course { display: none; }
   html:not(.js) .hour { display: none; }
   .tell { position: absolute; left: 50%; translate: -50%; bottom: clamp(2.5rem, 7vh, 5rem); width: min(92rem, 100% - clamp(2.5rem, 9vw, 9rem)); display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--gap); align-items: end; }
   .tell h2 { font-size: clamp(2.2rem, 4.4vw, 4rem); line-height: 1.05; letter-spacing: -.03em; }
@@ -144,6 +152,7 @@
   .small { margin-top: 1rem; font-size: .9375rem; color: #a3a8b7; max-width: 32rem; }
   .chat { list-style: none; padding: clamp(1.25rem, 2.4vw, 2rem); display: grid; gap: .7rem; border-radius: 1.6rem; background: linear-gradient(160deg, rgb(255 255 255 / .1), rgb(120 136 220 / .16)); box-shadow: inset 0 0 0 1px var(--line); }
   .chat li { max-width: 86%; width: fit-content; padding: .8rem 1.15rem; border-radius: 1.25rem; line-height: 1.45; background: rgb(8 9 12 / .55); border-bottom-left-radius: .35rem; }
+  .chat li { overflow-wrap: anywhere; }
   .chat li.me { justify-self: end; background: #fff; color: var(--dark); border-radius: 1.25rem; border-bottom-right-radius: .35rem; }
   .chat.wait li { opacity: 0; } .chat.talk li { animation: say .55s var(--ease) both; animation-delay: calc(var(--n) * .28s); }
   @keyframes say { from { opacity: 0; transform: translateY(.8rem); } }
@@ -286,7 +295,8 @@
         <img src="images/day-dusk.webp" srcset="images/medium/day-dusk.webp 1000w, images/day-dusk.webp 1920w" sizes="max(100vw, 178vh)" width="1920" height="1080" alt="" loading="lazy">
         <img src="images/day-night.webp" srcset="images/medium/day-night.webp 1000w, images/day-night.webp 1920w" sizes="max(100vw, 178vh)" width="1920" height="1080" alt="" loading="lazy">
       </div>
-      <p class="hour" aria-hidden="true"><span>Snow</span><b>08:20</b></p>
+      <p class="hour" aria-hidden="true"><span>Snow</span><b>08:20</b><i class="cue">Scroll to let the day pass<svg viewBox="0 0 24 24"><path d="M12 5v14M6 13l6 6 6-6"/></svg></i></p>
+      <div class="course" aria-hidden="true"></div>
       <div class="tell"><h2 id="day-title"><span>Nobody watching?</span> <span>It becomes a window.</span></h2><p>The screensaver paints a landscape that follows the real weather, the sun and the moon where you live.</p></div>
     </div>
   </section>
@@ -301,10 +311,10 @@
           <li><div><b>Answer its questions</b><span>It asks before it downloads something or changes a setting on your TV.</span></div></li>
         </ol>
         <button type="button" class="pill copy main" data-copy="text-install">Copy the install text</button>
-        <details open><summary>See the text first</summary><p class="text" id="text-install">Clone https://github.com/fabal98/la-mia-home and read AGENTS.md and .claude/skills/install-on-tv/SKILL.md. Then install the app on my TV with me, step by step. I am not a programmer. Ask before you change anything on the TV besides installing the app.</p></details>
+        <p class="small">It is the first message in the example.</p>
       </div>
       <figure>
-        <ol class="chat" id="chat"><li class="me" style="--n:0"><span class="quiet">You: </span>Put La mia Home on my TV.</li><li style="--n:1"><span class="quiet">AI: </span>Gladly. Which TV do you have, and which town is the weather for?</li><li class="me" style="--n:2"><span class="quiet">You: </span>A TCL with Google TV, in Rome.</li><li style="--n:3"><span class="quiet">AI: </span>On the remote: Settings, System, About. Press OK seven times on “Android TV OS build”. Then turn on Wireless debugging and tell me the code you see.</li><li class="me" style="--n:4"><span class="quiet">You: </span>482 915</li><li style="--n:5"><span class="quiet">AI: </span>Connected over your Wi-Fi. I saved how your TV is now. May I install the app?</li><li class="me" style="--n:6"><span class="quiet">You: </span>Yes, please.</li><li style="--n:7"><span class="quiet">AI: </span>Done. It is open on your TV.</li></ol>
+        <ol class="chat" id="chat"><li class="me" style="--n:0"><span class="quiet">You: </span><span id="text-install">Clone https://github.com/fabal98/la-mia-home and read AGENTS.md and .claude/skills/install-on-tv/SKILL.md. Then install the app on my TV with me, step by step. I am not a programmer. Ask before you change anything on the TV besides installing the app.</span></li><li style="--n:1"><span class="quiet">AI: </span>Gladly. Which TV do you have, and which town is the weather for?</li><li class="me" style="--n:2"><span class="quiet">You: </span>A TCL with Google TV, in Rome.</li><li style="--n:3"><span class="quiet">AI: </span>On the remote: Settings, System, About. Press OK seven times on “Android TV OS build”. Then turn on Wireless debugging and tell me the code you see.</li><li class="me" style="--n:4"><span class="quiet">You: </span>482 915</li><li style="--n:5"><span class="quiet">AI: </span>Connected over your Wi-Fi. I saved how your TV is now. May I install the app?</li><li class="me" style="--n:6"><span class="quiet">You: </span>Yes, please.</li><li style="--n:7"><span class="quiet">AI: </span>Done. It is open on your TV.</li></ol>
         <figcaption>An example of how it goes. Every assistant finds its own words.</figcaption>
       </figure>
       <div class="more">
@@ -494,7 +504,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk</code></pre>
   open(Math.max(0, panels.findIndex(p => '#' + p.id === location.hash)));
 
   // A day passes while one scrolls: five pictures of the same lake, and the clock.
-  const day = document.getElementById('day'), shots = $('.land img', day), hour = $('.hour b', day)[0], what = $('.hour span', day)[0];
+  const day = document.getElementById('day'), shots = $('.land img', day), hour = $('.hour b', day)[0], what = $('.hour span', day)[0], cue = $('.cue', day)[0], course = $('.course', day)[0];
   const times = [500, 750, 1000, 1062, 1325], names = ['Snow', 'Sunny', 'Late sun', 'Dusk', 'Clear night'], tints = ['#33424c', '#17618f', '#5a4a72', '#7a3558', '#1a3a8a'];
   const flakes = document.createElement('canvas'); flakes.setAttribute('aria-hidden', 'true'); $('.land', day)[0].append(flakes);
   const snow = weather(flakes, 30); let inside = false, due = 0;
@@ -504,6 +514,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk</code></pre>
     if (r.top < innerHeight * 2) shots.forEach(i => i.loading = 'eager');
     const here = r.top < innerHeight * .4 && r.bottom > innerHeight * .4;
     if (!here) { if (inside) { inside = false; snow(''); if (r.top > 0) light($('.panel:not([hidden]) .tile[aria-pressed="true"]')[0].dataset.glow); } if (r.top > innerHeight || r.bottom < 0) return; }
+    const gone = Math.min(1, Math.max(0, -r.top / way)); course.style.setProperty('--way', gone); cue.classList.toggle('gone', gone > .12);
     // Each picture rests for a while before the next one comes.
     const at = Math.min(1, Math.max(0, -r.top / way)) * (shots.length - 1), k = Math.min(shots.length - 2, Math.floor(at)), f = Math.min(1, Math.max(0, (at - k - .25) / .5)), soft = f * f * (3 - 2 * f);
     shots.forEach((i, n) => i.style.opacity = n <= k ? 1 : n === k + 1 ? soft : 0);
@@ -517,7 +528,6 @@ adb install -r app/build/outputs/apk/release/app-release.apk</code></pre>
 
   // The example conversation is told once, when it comes into view.
   const chat = document.getElementById('chat');
-  document.getElementById('text-install').parentElement.open = false; // open only where the button cannot copy
   if (!still.matches && chat.getBoundingClientRect().top > innerHeight) {
     chat.classList.add('wait');
     new IntersectionObserver((e, o) => { if (e.at(-1).isIntersecting) { chat.classList.replace('wait', 'talk'); o.disconnect(); } }, { threshold: .15 }).observe(chat);
@@ -528,7 +538,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk</code></pre>
   $('.copy').forEach(b => b.addEventListener('click', async () => {
     const text = document.getElementById(b.dataset.copy), name = b.dataset.name ||= b.textContent;
     try { await navigator.clipboard.writeText(text.textContent); b.textContent = 'Copied. Now paste it into your AI'; }
-    catch { text.closest('details').open = true; getSelection().selectAllChildren(text); b.textContent = 'Selected, now copy it'; }
+    catch { const fold = text.closest('details'); if (fold) fold.open = true; text.scrollIntoView({ block: 'nearest' }); getSelection().selectAllChildren(text); b.textContent = 'Selected, now copy it'; }
     document.getElementById('said').textContent = b.textContent;
     clearTimeout(b.wait); b.wait = setTimeout(() => { b.textContent = name; document.getElementById('said').textContent = ''; }, 4000);
   }));
