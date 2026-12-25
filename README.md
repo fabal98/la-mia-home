@@ -26,7 +26,7 @@
 
 | Google TV | La mia Home |
 | --- | --- |
-| ![The original Google TV home screen](docs/images/before.webp) | ![La mia Home](docs/images/home-app.webp) |
+| ![The original Google TV home screen](docs/images/before.webp) | ![La mia Home with a wall of film posters behind Netflix](docs/images/home-films.webp) |
 
 <sub>Left: a TCL TV with its original home screen. The account letter and the last watched title are hidden.</sub>
 
