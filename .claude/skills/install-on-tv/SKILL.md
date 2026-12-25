@@ -24,7 +24,7 @@ Write the answers to `local.properties` (see the README). Look up the coordinate
 
 What is connected is also chosen on the TV, see step 5. Keep the answer until then, and never fill it in by guessing from the number of the input.
 
-For film pages and "where to watch", a free TMDB key is needed. Create an empty `tmdb-key.txt`, explain where to get the key, and let the person paste it **into the file**. The app works without it.
+For film pages and "where to watch", a free TMDB key is needed. Create an empty `tmdb-key.txt`, explain where to get the key, and let the person paste it **into the file**. The app works without it. Say what is missing then: film pages, posters and "where to watch". Without a built-in key, the setup on the TV has a step "Film details" where the person can type one in, or skip it and do it later under Settings → Films and series.
 
 The logos in the pictures of the project are not part of it, because they belong to the companies. Say so before the person wonders: apps show their own banner, consoles their name. Offer to get the logos, and if they want that, follow [`LOGOS.md`](../../../LOGOS.md) before you build. It can also be done later.
 
@@ -67,7 +67,7 @@ adb exec-out screencap -p > screenshots/first.png
 
 ## 5. Go through the setup together
 
-At the first start the app asks nine short questions, eight on a box. The person answers with the remote. Help with the step **HDMI inputs**: compare what the TV shows with what they told you in step 2. A name that is there already was reported by the device itself. For the others they press OK on the input and choose. A console gets its own tile only while it is on, and only if the app knows on which input it is.
+At the first start the app asks eight short questions, one more on a TV with HDMI inputs and one more when no TMDB key is built in. The person answers with the remote. Help with the step **HDMI inputs**: compare what the TV shows with what they told you in step 2. A name that is there already was reported by the device itself. For the others they press OK on the input and choose. A console gets its own tile only while it is on, and only if the app knows on which input it is.
 
 Skipped, or something was plugged in later: Settings → Consoles and HDMI, or hold OK on the input in the menu.
 

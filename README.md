@@ -52,7 +52,7 @@
 - **Pages for everything:** today, a calendar of the next seven days, results and tables. A football match also has line-ups, statistics and scorers.
 - **Every part can be switched off,** for each team or league on its own. Watching later? Hide all results.
 - **What is new for your console.** News and the games of PlayStation Plus, what is just out and what comes next, for PlayStation 5 and Nintendo Switch. You choose which of them you see.
-- **A short setup at the first start:** language, place, keyboard, apps, what is connected over HDMI, the pictures, the clock, the screensaver and sport, in nine questions. A small TV shows how each style looks with your own apps. You can skip it.
+- **A short setup at the first start:** language, place, keyboard, apps, what is connected over HDMI, the key for film details, the pictures, the clock, the screensaver and sport. It asks only what matters on your TV: nothing about HDMI on a box, nothing about the key when it is built in. A small TV shows how each style looks with your own apps. You can skip it.
 - **Six clocks:** thin, bold, in the colour of the app, stacked, with hands, or small. The home screen and the screensaver can have different ones.
 - **Glass menus.** The page shines through the menus at the side, blurred. You choose how much, or not at all, and see it before.
 - **Your way.** Larger lettering for those who sit far away, 24 hours or AM/PM, Celsius or Fahrenheit, the town for the weather, and the VPN app you use.
@@ -255,7 +255,7 @@ build.folder=/path/to/a/folder
 
 **`tmdb-key.txt`** holds a free API key from [TMDB](https://www.themoviedb.org/settings/api) on a line of its own. Without it the search still works, but without film pages, large pictures, "where to watch", and the walls and the screensaver with films. The key is built into the app, so do not share an APK that you built with it.
 
-You can also type a key in on the TV, under **Settings → Films and series → Film details (TMDB key)**. That one stays on the TV and is in no backup.
+You can also type a key in on the TV: in the setup at the first start, or later under **Settings → Films and series → Film details (TMDB key)**. That one stays on the TV and is in no backup.
 
 **Logos.** Installed apps show their own banner. The original logos in the pictures above are trademarks and not part of this project. [LOGOS.md](LOGOS.md) explains where to find them, which size and name they need, and how your AI can help.
 

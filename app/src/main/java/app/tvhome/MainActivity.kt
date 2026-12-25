@@ -2373,7 +2373,7 @@ class MainActivity : Activity() {
     private fun showUpdate(version: String, from: () -> View?) = showPanel(tr("New version"), tr("Version %s is ready. You find it at %s. Install it the way you installed this one; your settings stay.", version, "github.com/${Updates.PROJECT}"), listOf(tr("Close") to { closePanel() }), back = from)
 
     /** Asks for the user's own free key for TMDB, tries it out and keeps it on the TV. */
-    private fun chooseKey(from: () -> View?) {
+    internal fun chooseKey(from: () -> View?) {
         val typing = keyboard()
         val bg = GradientDrawable().apply { cornerRadius = dp(16).toFloat(); setColor(tone(34, 255, 255, 255)) }
         val field = EditText(this).apply {

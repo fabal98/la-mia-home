@@ -14,7 +14,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 
 /**
- * The first start: language, place, keyboard, apps, what is connected, the pictures of the apps, the clock, the screensaver and sport. Every step can be left as it is, and the whole can be skipped.
+ * The first start: language, place, keyboard, apps, what is connected, the key for films, the pictures of the apps, the clock, the screensaver and sport. Every step can be left as it is, and the whole can be skipped.
  * On the left what it is about and how to go on, on the right the choices.
  */
 internal class Setup(private val a: MainActivity) {
@@ -27,7 +27,7 @@ internal class Setup(private val a: MainActivity) {
     val box = FrameLayout(a).apply { visibility = View.GONE }
     val open get() = box.visibility == View.VISIBLE
     private var at = 0
-    /** The steps in their order. A box without inputs is not asked about them. */
+    /** The steps in their order. A box without inputs is not asked about them, nor anybody about the key when one is built in. */
     private var pages = (0..7).toList()
     /** The town of the TV's time zone, once it is known. */
     private var guess: Spot? = null
@@ -49,6 +49,8 @@ internal class Setup(private val a: MainActivity) {
             all.map { l -> Choice(l.title, l.rows[0].take(6).uppercase().toList().joinToString(" ") + " \u2026" + l.special.let { if (it.isEmpty()) "" else "    $it" }, { if (l == Keys.layout) "✓" else "" }) { a.setKeyboard(l); go(at + 1) } }) }
         3 -> Step(tr("Your apps"), tr("Turn on what should be on the home screen. You can move the apps later by holding OK."), choices = a.setupApps())
         PORTS -> Step(tr("HDMI inputs"), tr("What is connected to the TV? A console gets a tile of its own while it is on. Leave open what you do not know."), choices = a.setupPorts { focused() })
+        KEY -> Step(tr("Film details"), tr("With a free key from TMDB you get film pages, posters, and where a film can be watched. No key yet? Just continue: you can add it at any time."), choices = listOf(
+            Choice(tr("Enter the key"), tr("How to get one is explained there"), { if (Where.hasOwnKey) "✓" else "" }) { a.chooseKey { focused() } }))
         // The 3D pictures are not finished: only for those who have them already.
         4 -> Pictures.values().filter { it != Pictures.SOLID || it == Artwork.pictures }.let { all -> Step(tr("App pictures"), tr("Choose what you see behind your apps. The small TV shows how it looks."), all.indexOf(Artwork.pictures),
             all.map { p -> Choice(p.title, "", { if (p == Artwork.pictures) "✓" else "" }) { a.choosePictures(p); go(at + 1) } }, Preview(a).let { v -> Small(v, all.map { it.about }, { v.show(all[it]) }, { v.show(Artwork.pictures) }) }) }
@@ -78,7 +80,7 @@ internal class Setup(private val a: MainActivity) {
 
     private fun go(n: Int) {
         // The TV may tell of its inputs a moment after the start: asked anew as long as that step is still to come.
-        if (n <= 4) pages = if (a.hasPorts) listOf(0, 1, 2, 3, PORTS, 4, 5, 6, 7) else (0..7).toList()
+        if (n <= 4) pages = listOfNotNull(0, 1, 2, 3, if (a.hasPorts) PORTS else null, if (Where.hasKey && !Where.hasOwnKey) null else KEY, 4, 5, 6, 7)
         if (n >= pages.size) return finish()
         clear(); at = n; val s = step(pages[n]); line = maxOf(0, s.start)
         val left = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
@@ -163,5 +165,5 @@ internal class Setup(private val a: MainActivity) {
         a.setupDone(guess)
     }
 
-    private companion object { const val PORTS = 8 }
+    private companion object { const val PORTS = 8; const val KEY = 9 }
 }
