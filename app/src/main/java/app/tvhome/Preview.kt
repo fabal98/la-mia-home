@@ -20,6 +20,10 @@ import java.util.Date
  * Everything is measured as on the home screen, which is 960 wide.
  */
 internal class Preview(private val a: MainActivity) : View(a) {
+    /** Another clock than the one that is chosen. */
+    var clock = ClockFace.now
+        set(v) { field = v; invalidate() }
+    private val hands = ClockArt(a::outfit)
     private val tiles = a.homeTiles()
     /** The first app whose wall can be shown, so that all styles are seen behind the same one. The badges wait for the matches. */
     private val at = tiles.indexOfFirst { t -> Wall.of(t).let { it != null && it != Wall.BADGES && (Where.hasKey || !it.needsKey) } }.coerceAtLeast(0)
@@ -81,8 +85,8 @@ internal class Preview(private val a: MainActivity) : View(a) {
         now?.let { pic.alpha = (255 * fade).toInt(); c.drawBitmap(it, null, r, pic) }
         icons.forEach { it.draw(c) }
         val date = Date()
-        c.words(Clock.big(date), 912f, 92f, 62f, 200, side = Paint.Align.RIGHT, spacing = -.02f)
-        c.words(java.text.SimpleDateFormat("EEEE d MMMM", Lang.locale).format(date), 912f, 126f, 14f, 400, tone(215, 255, 255, 255), Paint.Align.RIGHT)
+        hands.draw(c, clock, date, 912f, 30f, 1f, if (clock == ClockFace.COLOUR && tile != null) ClockFace.tint(tile.accent) else INK)
+        c.words(ClockFace.day(clock, date), 912f, 48f + hands.height(clock, 1f), 14f, 400, tone(215, 255, 255, 255), Paint.Align.RIGHT)
         tile?.let { t -> c.words(t.name, 104f, 224f, if (t.name.length <= 14) 48f else 36f, 600, spacing = -.025f) }
         c.save(); c.clipRect(68f, 0f, 960f, 540f)
         faces.indices.filter { first + it != at }.plus(at - first).forEach { i -> if (i in faces.indices) card(c, i, first + i == at) }

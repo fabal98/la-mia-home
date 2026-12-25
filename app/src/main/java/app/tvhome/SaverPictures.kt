@@ -271,7 +271,7 @@ class MatchView(c: Context, day: MatchDay, private val face: Typeface, night: Fl
         Artwork.Cloud(420f, 90f, 460f, 110f, -24f, Artwork.mix(day.colours.first, Color.WHITE, .25f), (80 * s).toInt()), Artwork.Cloud(900f, 640f, 460f, 110f, -24f, Artwork.mix(day.colours.second, Color.WHITE, .25f), (80 * s).toInt())).map { it to it.paint() }
     private fun pen(size: Float, weight: Int, a: Int = 255) = TextPaint(Paint.ANTI_ALIAS_FLAG).apply { typeface = face; fontVariationSettings = "'wght' $weight"; textSize = size; color = Color.argb(a, 255, 255, 255); textAlign = Paint.Align.CENTER; setShadowLayer(size * .14f, 0f, 2f, Color.argb(120, 0, 0, 0)) }
     private val score = pen(150f, 300).apply { letterSpacing = -.02f }; private val large = pen(62f, 420); private val state = pen(25f, 480); private val team = pen(31f, 560); private val league = pen(20f, 480, 190)
-    private val clock = pen(118f, 210).apply { letterSpacing = -.03f }; private val day = pen(23f, 450, 235)
+    private val clock = timePen(pen(118f, 210).apply { letterSpacing = -.03f }, 210); private val day = pen(23f, 450, 235)
 
     private fun Canvas.fitted(text: String, x: Float, y: Float, p: TextPaint, wide: Float) {
         val size = p.textSize; val w = p.measureText(text); if (w > wide) p.textSize = max(size * .6f, size * wide / w)
@@ -287,7 +287,7 @@ class MatchView(c: Context, day: MatchDay, private val face: Typeface, night: Fl
             l.put(canvas, p, 80 * wave(31f + i * 3), 50 * wave(23f + i * 2), 8 * wave(37f), 1 + .1f * wave(19f))
         }
         val d = match ?: return; val m = d.match; val (big, below) = d.words(System.currentTimeMillis()); val mid = W / 2 + shift; val top = if (style == ClockStyle.LARGE) 400f else 340f
-        if (style == ClockStyle.LARGE) { sign(canvas, date, mid, 62f, day); sign(canvas, time, mid, 170f, clock) }
+        if (style == ClockStyle.LARGE) { sign(canvas, date, mid, 62f, day); hour(canvas, mid, 178f, clock, 98f) }
         else if (style == ClockStyle.SMALL) cornerClock(canvas)
         if (m.event) { canvas.fitted(m.title, mid, top - 40, large, 1000f); canvas.fitted(big, mid, top + 50, large, 1000f) }
         else {

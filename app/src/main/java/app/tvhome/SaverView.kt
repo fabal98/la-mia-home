@@ -46,13 +46,46 @@ abstract class SaverView(c: Context, private val font: Typeface, private val vei
         typeface = font; fontVariationSettings = "'wght' $weight"; textSize = size; color = Color.WHITE; textAlign = side
         setShadowLayer(max(4f, size * .16f), 0f, 2f, Color.argb(70 + (60 * veiled).toInt(), 0, 0, 0))
     }
-    private val big = writer(236f, 170).apply { letterSpacing = -.035f }
+    /** How the time is written, and the minute of the day for the one with hands. */
+    private var face = ClockFace.THIN
+    private var minutes = 0
+    private class Pen(val paint: Paint, val size: Float, val weight: Int)
+    private val timePens = ArrayList<Pen>()
+    protected fun <T : Paint> timePen(p: T, weight: Int): T { timePens += Pen(p, p.textSize, weight); return p }
+    private var tint = Color.WHITE
+    fun wear(f: ClockFace, at: Int) {
+        minutes = at; val colour = if (f == ClockFace.COLOUR) ClockFace.ofDay(at / 60) else Color.WHITE
+        if (f == face && colour == tint) return
+        face = f; tint = colour
+        for (p in timePens) { p.paint.color = colour; p.paint.fontVariationSettings = "'wght' ${f.weight(p.weight)}"; p.paint.textSize = p.size * (if (f == ClockFace.SMALL) .62f else if (f == ClockFace.THIN) 1f else .91f); signs.remove(p.paint) }
+    }
+    private val weights = HashMap<Int, Typeface>()
+    private val art by lazy { ClockArt { w -> weights.getOrPut(w) { Paint().apply { typeface = font; fontVariationSettings = "'wght' $w" }.typeface } } }
+    private var stamp: Bitmap? = null; private var stampFor = ""
+    /** The dial, or hours above minutes, as a ready picture. high: how much there is above its foot. */
+    private fun stamp(canvas: Canvas, x: Float, foot: Float, high: Float, side: Paint.Align) {
+        if (width == 0 || !time.contains(":")) return
+        val k = width / W; val edge = 24f; val (h, m) = time.split(":")
+        val wide = if (face == ClockFace.DIAL) high else art.stackedWidth(h, m, null, high)
+        val now = "$face $time $minutes $high $k $side"
+        if (stampFor != now) { stampFor = now; stamp = Bitmap.createBitmap(ceil((wide + 2 * edge) * k).toInt(), ceil((high + 2 * edge) * k).toInt(), Bitmap.Config.ARGB_8888).also { Canvas(it).apply {
+            scale(k, k); art.pen.color = Color.WHITE; art.pen.setShadowLayer(12f, 0f, 2f, Color.argb(70 + (60 * veiled).toInt(), 0, 0, 0))
+            if (face == ClockFace.DIAL) { art.pen.clearShadowLayer(); drawCircle(edge + high / 2, edge + high / 2, high / 2, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.argb(60 + (40 * veiled).toInt(), 0, 0, 0) }); art.dial(this, minutes, edge + high / 2, edge + high / 2, high / 2) }
+            else art.stacked(this, h, m, null, edge + when (side) { Paint.Align.CENTER -> wide / 2; Paint.Align.RIGHT -> wide; else -> 0f }, edge + high, high, side)
+        } } }
+        val left = round((x - edge - when (side) { Paint.Align.CENTER -> wide / 2; Paint.Align.RIGHT -> wide; else -> 0f }) * k) / k; val top = round((foot - high - edge) * k) / k; val b = stamp!!
+        pic.alpha = 255; box.set(left, top, left + b.width / k, top + b.height / k); canvas.drawBitmap(b, null, box, pic)
+    }
+    /** The time with its foot at y. high: for the two styles that are not one line. */
+    protected fun hour(canvas: Canvas, x: Float, y: Float, pen: Paint, high: Float) = if (face.drawn) stamp(canvas, x, y, high, pen.textAlign) else sign(canvas, time, x, y, pen)
+
+    private val signs = java.util.IdentityHashMap<Paint, Sign>()
+    private val big = writer(236f, 170).apply { letterSpacing = -.035f }.also { timePen(it, 170) }
     private val small = writer(25f, 450).apply { letterSpacing = .01f }
-    private val corner = writer(92f, 250, Paint.Align.LEFT).apply { letterSpacing = -.03f }
+    private val corner = writer(92f, 250, Paint.Align.LEFT).apply { letterSpacing = -.03f }.also { timePen(it, 250) }
     private val cornerDate = writer(21f, 480, Paint.Align.LEFT)
 
     private class Sign(val text: String, val size: Float, val k: Float, val picture: Bitmap, val left: Float, val top: Float, val wide: Float)
-    private val signs = java.util.IdentityHashMap<Paint, Sign>()
     /** Lettering that stays the same for a minute, as a ready picture: letters this large, with their shadow, would cost the TV time at every drawing. */
     protected fun sign(canvas: Canvas, text: String, x: Float, y: Float, pen: Paint) {
         if (text.isEmpty() || width == 0) return
@@ -86,8 +119,8 @@ abstract class SaverView(c: Context, private val font: Typeface, private val vei
 
     private fun lettering(canvas: Canvas) {
         if (style == ClockStyle.LARGE && lowGame) game(canvas, W / 2 + shift, if (forecast == null) 674f else H - Forecast.H * 1.2f - 34, true)
-        if (style != ClockStyle.LARGE) game(canvas, 56f + shift, if (style == ClockStyle.SMALL) 540f else 674f, false)
-        if (style == ClockStyle.SMALL) { sign(canvas, time, 52f + shift, 640f, corner); sign(canvas, date, 56f + shift, 674f, cornerDate) }
+        if (style != ClockStyle.LARGE) game(canvas, 56f + shift, if (style != ClockStyle.SMALL) 674f else if (face.drawn) 466f else 540f, false)
+        if (style == ClockStyle.SMALL) { hour(canvas, if (face.drawn) 56f + shift else 52f + shift, 640f, corner, 146f); sign(canvas, date, 56f + shift, 674f, cornerDate) }
         val k = if (style == ClockStyle.LARGE) 1.2f else .92f
         days(canvas, k, if (style == ClockStyle.LARGE) W / 2 + shift - Forecast.W * k / 2 else W - 24 + shift - Forecast.W * k)
     }
@@ -100,8 +133,8 @@ abstract class SaverView(c: Context, private val font: Typeface, private val vei
     /** Clock, date and sport in the corner at the top right. */
     protected fun cornerClock(canvas: Canvas) {
         val x = W - 56 + shift.coerceAtMost(0f); val size = corner.textSize; val below = if (style == ClockStyle.NONE) 62f else {
-            corner.textAlign = Paint.Align.RIGHT; cornerDate.textAlign = Paint.Align.RIGHT; if (style == ClockStyle.LARGE) corner.textSize = 124f
-            val foot = 46 + corner.textSize * .74f; sign(canvas, time, x, foot, corner); sign(canvas, date, x, foot + 36, cornerDate)
+            corner.textAlign = Paint.Align.RIGHT; cornerDate.textAlign = Paint.Align.RIGHT; if (style == ClockStyle.LARGE) corner.textSize = size * 1.348f
+            val high = if (style == ClockStyle.LARGE) 170f else 130f; val foot = if (face.drawn) 44 + high else 46 + corner.textSize * .74f; hour(canvas, x, foot, corner, high); sign(canvas, date, x, foot + 36, cornerDate)
             corner.textSize = size; corner.textAlign = Paint.Align.LEFT; cornerDate.textAlign = Paint.Align.LEFT; foot + 72 }
         game(canvas, x, below, false, right = true)
     }
@@ -126,8 +159,10 @@ abstract class SaverView(c: Context, private val font: Typeface, private val vei
     /** The large clock, drawn by the picture itself, as mountains may stand in front of it. */
     protected fun largeClock(canvas: Canvas, foot: Float) {
         if (style != ClockStyle.LARGE) return
-        lowGame = foot < 300; if (!lowGame) game(canvas, W / 2 + shift, foot - 254, true)
-        sign(canvas, date, W / 2 + shift, foot - 206, small); sign(canvas, time, W / 2 + shift, foot, big)
+        // The two high styles become smaller where the clock stands high.
+        val high = min(244f, foot - 78); val above = if (face.drawn) foot - high - 28 else foot - big.textSize * .873f
+        lowGame = above < 94; if (!lowGame) game(canvas, W / 2 + shift, above - 48, true)
+        sign(canvas, date, W / 2 + shift, above, small); hour(canvas, W / 2 + shift, foot, big, high)
     }
 
     protected fun Canvas.put(b: Bitmap, top: Float, bottom: Float, dx: Float) { box.set(-EDGE + dx, top, W + EDGE + dx, bottom); drawBitmap(b, null, box, pic) }

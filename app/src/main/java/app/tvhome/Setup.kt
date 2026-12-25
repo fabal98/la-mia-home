@@ -14,13 +14,15 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 
 /**
- * The first start: language, place, keyboard, apps, their pictures and sport. Every step can be left as it is, and the whole can be skipped.
+ * The first start: language, place, keyboard, apps, their pictures, the clock, the screensaver and sport. Every step can be left as it is, and the whole can be skipped.
  * On the left what it is about and how to go on, on the right the choices.
  */
 internal class Setup(private val a: MainActivity) {
     /** One line on the right. Exactly one of value and on is shown. */
     class Choice(val name: String, val about: String, val value: () -> String = { "" }, val on: (() -> Boolean)? = null, val click: () -> Unit)
-    private class Step(val title: String, val about: String, val start: Int = 0, val choices: List<Choice>, val pictures: List<Pictures> = emptyList())
+    private class Step(val title: String, val about: String, val start: Int = 0, val choices: List<Choice>, val small: Small? = null)
+    /** A small TV above the choices. about: a sentence for each. reached: shows one of them; reset: shows again what is chosen now. */
+    private class Small(val view: View, val about: List<String>, val reached: (Int) -> Unit, val reset: () -> Unit)
 
     val box = FrameLayout(a).apply { visibility = View.GONE }
     val open get() = box.visibility == View.VISIBLE
@@ -46,7 +48,12 @@ internal class Setup(private val a: MainActivity) {
         3 -> Step(tr("Your apps"), tr("Turn on what should be on the home screen. You can move the apps later by holding OK."), choices = a.setupApps())
         // The 3D pictures are not finished: only for those who have them already.
         4 -> Pictures.values().filter { it != Pictures.SOLID || it == Artwork.pictures }.let { all -> Step(tr("App pictures"), tr("Choose what you see behind your apps. The small TV shows how it looks."), all.indexOf(Artwork.pictures),
-            all.map { p -> Choice(p.title, "", { if (p == Artwork.pictures) "✓" else "" }) { a.choosePictures(p); go(5) } }, all) }
+            all.map { p -> Choice(p.title, "", { if (p == Artwork.pictures) "✓" else "" }) { a.choosePictures(p); go(5) } }, Preview(a).let { v -> Small(v, all.map { it.about }, { v.show(all[it]) }, { v.show(Artwork.pictures) }) }) }
+        5 -> ClockFace.values().toList().let { all -> Step(tr("Clock"), tr("Choose how the time is shown. The small TV shows how it looks."), all.indexOf(ClockFace.now),
+            all.map { f -> Choice(f.title, "", { if (f == ClockFace.now) "✓" else "" }) { a.chooseClock(f); go(6) } }, Preview(a).let { v -> Small(v, all.map { it.about }, { v.clock = all[it] }, { v.show(Artwork.pictures); v.clock = ClockFace.now }) }) }
+        // Those that work at once: the others need a key or a folder, or are not finished.
+        6 -> Saver.KINDS.filter { it == Saver.kind(a) || it != Saver.SOLID && it != Saver.OWN && (it != Saver.FILMS || Where.hasKey) }.let { all -> Step(tr("Screensaver"), tr("Choose what the TV shows when nobody uses it. You turn it on in the settings, under Screensaver."), all.indexOf(Saver.kind(a)),
+            all.map { k -> Choice(Saver.kindName(k), "", { if (k == Saver.kind(a)) "✓" else "" }) { Saver.set(a, "saver", k); go(7) } }, SaverPreview(a).let { v -> Small(v, all.map(a::aboutSaver), { v.show(all[it]) }, { v.show(Saver.kind(a)) }) }) }
         else -> Step(tr("Your sport"), tr("Follow as many teams, leagues, drivers and players as you like. You see what comes next, scores and results. No sport? Just finish."), choices = Group.values().map { g ->
             Choice(g.title, "", { Following.list(a).filter { Leagues.of(it.league)?.group == g }.let { l -> if (l.size == 1) l[0].name else if (l.isEmpty()) "" else "${l.size}" } }) { a.follows.group(g, null) { focused() } } })
     }
@@ -72,11 +79,11 @@ internal class Setup(private val a: MainActivity) {
         val left = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
         left.addView(a.text(14f, tone(170, 255, 255, 255), 500).apply { text = "${n + 1} / $STEPS" })
         left.addView(a.text(40f, weight = 600).apply { text = s.title; maxLines = 2 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
-        val preview = if (s.pictures.isEmpty()) null else Preview(a).apply { show(Artwork.pictures) }
+        val preview = s.small
         // With a preview the sentence changes with what is selected, in a place that is always as high.
         val told = a.text(16f, tone(205, 255, 255, 255)).apply { text = s.about; setLineSpacing(dp(4).toFloat(), 1f); if (preview != null) minLines = if (Look.large) 4 else 3 }
         left.addView(told, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
-        next = button(if (n == STEPS - 1) tr("Finish") else tr("Continue"), reached = { if (preview != null) { preview.show(Artwork.pictures); told.text = s.about } }) { go(at + 1) }
+        next = button(if (n == STEPS - 1) tr("Finish") else tr("Continue"), reached = { if (preview != null) { preview.reset(); told.text = s.about } }) { go(at + 1) }
         skip = button(tr("Skip the setup"), quiet = true) { a.showPanel(tr("Skip the setup?"), tr("You find the questions again in the settings, under General."), listOf(tr("Go on with the questions") to { a.closePanel() }, tr("Skip the setup") to { a.closePanel(); finish() })) { next } }
         left.addView(next, LinearLayout.LayoutParams(dp(250), dp(54)).apply { topMargin = dp(30) })
         if (n < STEPS - 1) left.addView(skip, LinearLayout.LayoutParams(dp(250), dp(44)).apply { topMargin = dp(26) })
@@ -84,7 +91,7 @@ internal class Setup(private val a: MainActivity) {
 
         val column = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; if (preview == null) setPadding(0, dp(48), 0, dp(48)) else setPadding(0, dp(6), 0, dp(12)) }
         val scroll = ScrollView(a).apply { isVerticalScrollBarEnabled = false; isVerticalFadingEdgeEnabled = true; setFadingEdgeLength(dp(40)); overScrollMode = View.OVER_SCROLL_NEVER; isFocusable = false; addView(column) }
-        val made = s.choices.mapIndexed { i, c -> row(c, i, scroll, if (preview == null) 190 else 100) { if (preview != null) { preview.show(s.pictures[i]); told.text = s.pictures[i].about } }
+        val made = s.choices.mapIndexed { i, c -> row(c, i, scroll, if (preview == null) 190 else 100) { if (preview != null) { preview.reached(i); told.text = preview.about[i] } }
             .also { column.addView(it.first, LinearLayout.LayoutParams(-1, dp(if (preview == null) 62 else 46)).apply { bottomMargin = dp(if (preview == null) 8 else 6) }) } }
         views = made.map { it.first }; refresh = made.map { it.second }
 
@@ -95,8 +102,8 @@ internal class Setup(private val a: MainActivity) {
         box.addView(left, FrameLayout.LayoutParams(dp(350), -2, Gravity.CENTER_VERTICAL).apply { leftMargin = dp(64) })
         box.addView(note, FrameLayout.LayoutParams(dp(350), -2, Gravity.BOTTOM).apply { leftMargin = dp(64); bottomMargin = dp(30) })
         box.addView(scroll, FrameLayout.LayoutParams(-1, -1).apply { leftMargin = dp(478); rightMargin = dp(48); if (preview != null) topMargin = dp(36 + 244 + 8) })
-        preview?.let { box.addView(it, FrameLayout.LayoutParams(dp(434), dp(244)).apply { leftMargin = dp(478); topMargin = dp(36) }) }
-        for (v in listOfNotNull(left, scroll, preview)) { v.alpha = 0f; v.animate().alpha(1f).setDuration(220).setInterpolator(DecelerateInterpolator()) }
+        preview?.let { box.addView(it.view, FrameLayout.LayoutParams(dp(434), dp(244)).apply { leftMargin = dp(478); topMargin = dp(36) }) }
+        for (v in listOfNotNull(left, scroll, preview?.view)) { v.alpha = 0f; v.animate().alpha(1f).setDuration(220).setInterpolator(DecelerateInterpolator()) }
         // "Continue" has the focus, so that OK alone leads through; the choices are one step to the right.
         next.requestFocus()
     }
@@ -151,5 +158,5 @@ internal class Setup(private val a: MainActivity) {
         a.setupDone(guess)
     }
 
-    companion object { const val STEPS = 6 }
+    companion object { const val STEPS = 8 }
 }

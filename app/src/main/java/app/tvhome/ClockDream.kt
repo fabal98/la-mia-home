@@ -34,6 +34,9 @@ object Saver {
     fun theme(c: Context) = read(c, "saver_theme", "").takeIf { it in OnlinePhotos.THEMES } ?: ""
     fun folder(c: Context) = read(c, "saver_folder", "")
     fun style(c: Context) = ClockStyle.values().firstOrNull { it.name == read(c, "saver_clock", "LARGE") } ?: ClockStyle.LARGE
+    /** Null as long as it is the same as on the home screen. */
+    fun face(c: Context) = store(c).getString("saver_face", null)?.let { ClockFace.of(it) }
+    fun setFace(c: Context, f: ClockFace?) = store(c).edit().apply { if (f == null) remove("saver_face") else putString("saver_face", f.name) }.apply()
     fun forecast(c: Context) = store(c).getBoolean("saver_forecast", true)
     fun sport(c: Context) = store(c).getBoolean("saver_sport", false)
     /** As long as nobody has chosen, the setting of the TV that removes animations counts. */
@@ -53,7 +56,7 @@ object Saver {
 class ClockDream : DreamService() {
     private var scenery: Scenery? = null
     override fun onAttachedToWindow() {
-        super.onAttachedToWindow(); Where.load(this); Lang.load(this); Clock.load(this); Weather.loadUnit(this)
+        super.onAttachedToWindow(); Where.load(this); Lang.load(this); Clock.load(this); ClockFace.load(this); Weather.loadUnit(this)
         isInteractive = false; isFullscreen = true
         scenery = Scenery(this).also { setContentView(it.stage) }
     }
@@ -67,7 +70,7 @@ class PreviewActivity : Activity() {
     private lateinit var scenery: Scenery
     @Suppress("DEPRECATION")
     override fun onCreate(state: Bundle?) {
-        super.onCreate(state); Lang.load(this); Clock.load(this); Weather.loadUnit(this)
+        super.onCreate(state); Lang.load(this); Clock.load(this); ClockFace.load(this); Weather.loadUnit(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         window.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
         scenery = Scenery(this, true); setContentView(scenery.stage); scenery.start()
@@ -77,8 +80,12 @@ class PreviewActivity : Activity() {
     override fun dispatchKeyEvent(e: KeyEvent): Boolean { if (e.action == KeyEvent.ACTION_DOWN && e.repeatCount == 0) finish(); return true }
 }
 
-/** The changing landscapes with the clock. preview: the chosen pictures come first, even on a match day. */
-class Scenery(private val c: Context, private val preview: Boolean = false) {
+/** The changing landscapes with the clock. preview: the chosen pictures come first, even on a match day. small: on the small TV of the settings, without sport. shown: each time a picture comes. */
+class Scenery(private val c: Context, private val preview: Boolean = false, private val small: Boolean = false, private val kind: String = Saver.kind(c), private val shown: () -> Unit = { }) {
+    /** Only the small preview shows another one than the one that is chosen. */
+    var clock: ClockStyle? = null
+    var face: ClockFace? = null
+
     val stage = FrameLayout(c).apply { setBackgroundColor(Color.BLACK) }
     private val main = Handler(Looper.getMainLooper())
     private val worker = background()
@@ -107,7 +114,7 @@ class Scenery(private val c: Context, private val preview: Boolean = false) {
     private val reporter = background()
     private val game = object : Runnable {
         override fun run() {
-            if (!Saver.sport(c) && !Saver.match(c)) return
+            if (small || !Saver.sport(c) && !Saver.match(c)) return
             reporter.execute {
                 val l = try { Fan.collect(c) } catch (e: Exception) { emptyList() }
                 val s = if (Saver.sport(c)) try { report(l) } catch (e: Exception) { null } else null
@@ -165,7 +172,7 @@ class Scenery(private val c: Context, private val preview: Boolean = false) {
         return strip?.second
     }
 
-    private fun showTime() { for (i in 0 until stage.childCount) dress(stage.getChildAt(i) as SaverView) }
+    fun showTime() { for (i in 0 until stage.childCount) dress(stage.getChildAt(i) as SaverView) }
 
     private fun dress(v: SaverView) {
         val now = Date()
@@ -173,7 +180,7 @@ class Scenery(private val c: Context, private val preview: Boolean = false) {
         v.date = listOfNotNull(SimpleDateFormat("EEEE d MMMM", Lang.locale).format(now), weather?.text).joinToString("   ·   ")
         v.forecast = if (Saver.forecast(c)) forecastStrip() else null
         v.sport = sport; v.match = day ?: v.match
-        v.moving = Saver.moving(c); v.style = Saver.style(c); v.span = Saver.minutes(c) * 60f
+        v.moving = Saver.moving(c); v.style = clock ?: Saver.style(c); v.wear(face ?: Saver.face(c) ?: ClockFace.now, ClockFace.minutes(now)); v.span = Saver.minutes(c) * 60f
         // Never stands still in one place for hours.
         v.shift = (Calendar.getInstance().get(Calendar.MINUTE) % 9 - 4) * 5f
         if (!v.moving) v.invalidate()
@@ -189,7 +196,7 @@ class Scenery(private val c: Context, private val preview: Boolean = false) {
         val turn = first + count++
         val mood = if (demo) Mood.of(p.getInt("demo_code", 0), p.getInt("demo_cover", 0)) else weather?.mood ?: Mood()
         val today = day?.takeIf { it.close(now) || count % 2 == 1 }
-        val morning = Calendar.getInstance().get(Calendar.HOUR_OF_DAY) < 13; val night = ((2 - sun) / 11).toFloat().coerceIn(0f, 1f); val kind = Saver.kind(c)
+        val morning = Calendar.getInstance().get(Calendar.HOUR_OF_DAY) < 13; val night = ((2 - sun) / 11).toFloat().coerceIn(0f, 1f)
         worker.execute {
             val font = c.resources.getFont(R.font.outfit); val seed = if (demo) turn + 3 else Random().nextInt()
             val north: () -> SaverView = { NorthView(c, North.tint(sun, morning), seed, font) }
@@ -219,19 +226,20 @@ class Scenery(private val c: Context, private val preview: Boolean = false) {
                 else -> null
             }
             // Without a photo a landscape takes its place.
-            val make: () -> SaverView = if (shot != null) ({ PhotoView(c, shot, font) }) else if (Saver.kind(c) == Saver.SOLID) {
+            val make: () -> SaverView = if (shot != null) ({ PhotoView(c, shot, font) }) else if (kind == Saver.SOLID) {
                 val land = Landscape(c.assets, Place.values().let { it[turn % it.size] }, sun, Sky.moonPhase(now), seed, mood); { LandscapeView(c, land, font) }
             } else {
                 val land = Painted(PaintedPlace.values().filter { it != PaintedPlace.AURORA || sun < -9 }.let { it[turn % it.size] }, sun, Sky.moonPhase(now), seed, mood); { PaintedView(c, land, font) }
             }
             main.post { if (!worker.isShutdown) show(make()) }
-            waiting = if (Saver.kind(c) == Saver.ONLINE && !Thread.currentThread().isInterrupted) OnlinePhotos.next(c, Saver.theme(c)) else null
+            waiting = if (!small && kind == Saver.ONLINE && !Thread.currentThread().isInterrupted) OnlinePhotos.next(c, Saver.theme(c)) else null
         }
     }
 
     private fun show(v: SaverView) {
         dress(v); v.alpha = 0f
         stage.addView(v, FrameLayout.LayoutParams(-1, -1))
-        v.animate().alpha(1f).setDuration(FADE_MS).withEndAction { while (stage.childCount > 1 && stage.getChildAt(0) !== v) stage.removeViewAt(0) }
+        v.animate().alpha(1f).setDuration(if (small) 500 else FADE_MS).withEndAction { while (stage.childCount > 1 && stage.getChildAt(0) !== v) stage.removeViewAt(0) }
+        shown()
     }
 }

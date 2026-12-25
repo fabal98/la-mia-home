@@ -124,7 +124,7 @@ class MainActivity : Activity() {
     /** The button below the title, if this tile has one. */
     private fun heroButton(): View? = listOf(installButton, liveButton, moreButton).firstOrNull { it.visibility == View.VISIBLE }
     private lateinit var greeting: TextView
-    private lateinit var clock: TextView
+    private lateinit var clock: ClockView
     private lateinit var clockBox: View
     private lateinit var row: HorizontalScrollView
     internal lateinit var home: View
@@ -172,7 +172,7 @@ class MainActivity : Activity() {
         super.onCreate(state)
         current = java.lang.ref.WeakReference(this)
         Artwork.resources = resources; Artwork.pictures = Pictures.read(getSharedPreferences("home", MODE_PRIVATE))
-        Lang.load(this); Look.load(this); Clock.load(this); Weather.loadUnit(this); Where.load(this)
+        Lang.load(this); Look.load(this); Clock.load(this); ClockFace.load(this); Weather.loadUnit(this); Where.load(this)
         // Used before there was a setup: nothing to ask, and the keyboard stays the one of then.
         if (!prefs.contains("setup") && prefs.contains("asked")) prefs.edit().putBoolean("setup", true).apply { if (!prefs.contains("keyboard")) putString("keyboard", Keys.Layout.SWISS.name) }.apply()
         val first = !prefs.contains("setup")
@@ -428,7 +428,7 @@ class MainActivity : Activity() {
 
         // Top line
         greeting = text(18f, tone(205, 255, 255, 255))
-        clock = text(62f, weight = 200).apply { letterSpacing = -.02f }
+        clock = ClockView(this)
         dateLine = text(14f, tone(215, 255, 255, 255)).apply { gravity = Gravity.END; setLineSpacing(dp(4).toFloat(), 1f) }
         val time = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; gravity = Gravity.END; isFocusable = true; isClickable = true; contentDescription = tr("Weather for the next days")
@@ -729,6 +729,7 @@ class MainActivity : Activity() {
     }
     /** What stands on the home screen, as it is chosen now. */
     internal fun homeTiles() = activeConsoles().map { it.first } + orderedApps()
+    internal fun chooseClock(f: ClockFace) { ClockFace.choose(this, f); updateClock() }
     internal fun choosePictures(p: Pictures) { if (p != Artwork.pictures) { Pictures.choose(prefs, p); Artwork.pictures = p; repaint() } }
 
     private fun drawn(tile: Tile, k: Float, style: Pictures) = if (tile.scene == Scene.OWN) try { Artwork.app(tile.accent, packageManager.getApplicationIcon(tile.packages.first()), k) } catch (e: Exception) { Artwork.draw(tile, k, style) } else Artwork.draw(tile, k, style)
@@ -933,6 +934,7 @@ class MainActivity : Activity() {
     private fun select(i: Int, animate: Boolean) {
         val changed = i != selected
         selected = i
+        clock.accent = tiles[i].accent
         if (watching >= 0) return
         writeTitle()
         updateState()
@@ -1004,11 +1006,11 @@ class MainActivity : Activity() {
         val hour = if (demoHour >= 0) demoHour else cal.get(Calendar.HOUR_OF_DAY)
         evening.level = if (prefs.getBoolean("evening", true)) Evening.level(hour * 60 + cal.get(Calendar.MINUTE), prefs.getInt("evening_from", 20) * 60, prefs.getInt("evening_to", 7) * 60) else 0f
         val hello = when (hour) { in 5..12 -> tr("Good morning"); in 13..17 -> tr("Good afternoon"); else -> tr("Good evening") }
-        val day = SimpleDateFormat(if (Look.large) "EEE d MMMM" else "EEEE d MMMM", Lang.locale).format(now)
+        val day = ClockFace.day(ClockFace.now, now)
         greeting.text = hello
         val off = SleepTimer.at(this)
-        dateLine.text = listOfNotNull(day, weather?.text, if (off > 0) tr("Turns off at %s", Clock.time(off)) else null).joinToString("\n")
-        clock.text = Clock.half(now)?.let { half -> android.text.SpannableString("${Clock.big(now)} $half").apply { setSpan(android.text.style.RelativeSizeSpan(.32f), length - 3, length, 0) } } ?: Clock.big(now)
+        dateLine.text = (if (ClockFace.now == ClockFace.SMALL) listOf(listOfNotNull(day, weather?.text).joinToString(" · ")) else listOf(day, weather?.text)).plus(if (off > 0) tr("Turns off at %s", Clock.time(off)) else null).filterNotNull().joinToString("\n")
+        clock.show(now)
         if (matches.isNotEmpty()) { syncGame(); showMatch(); announceStarts(); refreshScore() }
     }
 
@@ -2148,6 +2150,11 @@ class MainActivity : Activity() {
                 showPanel(tr("App pictures"), "", all.map { p -> p.title + (if (p == Artwork.pictures) "   \u2713" else "") to { choosePictures(p); closePanel() } },
                     start = Artwork.pictures.ordinal, about = all.map { it.about }, beside = preview, reached = { preview.show(all[it]) }) { v }
             }
+            line(R.drawable.ic_clock, tr("Clock style"), tr("On the home screen"), { ClockFace.now.title }) { v ->
+                val all = ClockFace.values().toList(); val preview = Preview(this).apply { show(Artwork.pictures) }
+                showPanel(tr("Clock style"), "", all.map { f -> f.title + (if (f == ClockFace.now) "   \u2713" else "") to { chooseClock(f); closePanel() } },
+                    start = ClockFace.now.ordinal, about = all.map { it.about }, beside = preview, reached = { preview.clock = all[it] }) { v }
+            }
             switch(R.drawable.ic_motion, tr("Animated background"), tr("The picture behind the apps moves gently"), "animated", false) { planDrift() }
             if (!Look.light) switch(R.drawable.ic_contrast, tr("Dark background for logos"), tr("For logos on white, like Netflix and YouTube"), "dark_tiles") { synchronized(darkPictures) { darkPictures.clear() }; tiles.indices.forEach(::bind) }
             switch(R.drawable.ic_evening, tr("Evening light"), tr("Warmer and darker colours in the evening"), "evening") { updateClock() }
@@ -2173,7 +2180,15 @@ class MainActivity : Activity() {
             line(R.drawable.ic_folder, tr("Folder"), tr("For my photos: on this TV or on a USB stick"), { Saver.folder(this).ifEmpty { tr("All") } }, shown = { Saver.kind(this) == Saver.OWN }) { v -> chooseFolder { v } }
             choose(R.drawable.ic_hourglass, tr("New picture after"), tr("How long each picture stays"), Saver.MINUTES, { Saver.minutes(this) }, { if (it == 1) tr("1 minute") else tr("%s minutes", it) }) { prefs.edit().putInt("saver_minutes", it).apply() }
             switch(R.drawable.ic_motion, tr("Animated pictures"), tr("When off, each picture stands still"), "saver_moving", Saver.lively()) { }
-            choose(R.drawable.ic_clock, tr("Clock"), tr("Size and place of the clock"), ClockStyle.values().toList(), { Saver.style(this) }, Saver::styleName) { Saver.set(this, "saver_clock", it.name) }
+            line(R.drawable.ic_clock, tr("Clock"), tr("Size and place of the clock"), { Saver.styleName(Saver.style(this)) }) { v ->
+                val all = ClockStyle.values().toList(); val now = Saver.style(this); val preview = SaverPreview(this).apply { show(Saver.kind(this@MainActivity)) }
+                showPanel(tr("Clock"), tr("Size and place of the clock"), all.map { x -> Saver.styleName(x) + (if (x == now) "   \u2713" else "") to { closePanel(); Saver.set(this, "saver_clock", x.name); settingRows.forEach { it.second() } } }, start = now.ordinal, beside = preview, reached = { preview.clock(all[it]) }) { v }
+            }
+            line(R.drawable.ic_clock, tr("Clock style"), tr("On the screensaver"), { Saver.face(this)?.saverTitle ?: tr("Same as Home") }, shown = { Saver.style(this) != ClockStyle.NONE }) { v ->
+                val all = listOf<ClockFace?>(null) + ClockFace.values(); val now = Saver.face(this); val preview = SaverPreview(this).apply { show(Saver.kind(this@MainActivity)) }
+                showPanel(tr("Clock style"), "", all.map { f -> (f?.saverTitle ?: tr("Same as Home")) + (if (f == now) "   \u2713" else "") to { Saver.setFace(this, f); closePanel() } }, start = all.indexOf(now),
+                    about = all.map { it?.saverAbout ?: tr("When you change the clock on the home screen, this one changes too.") }, beside = preview, reached = { preview.face(all[it] ?: ClockFace.now) }) { v }
+            }
             switch(R.drawable.ic_cloud, tr("Weather for the next days"), tr("Below the clock"), "saver_forecast") { }
             switch(R.drawable.ic_ball, "Sport", tr("The next game or the live score, by the clock"), "saver_sport", false) { }
             switch(R.drawable.ic_flag, tr("Match day"), tr("In place of the pictures, from three hours before the game"), "saver_match") { }
@@ -2248,10 +2263,12 @@ class MainActivity : Activity() {
     }
 
     private fun chooseSaver(from: () -> View?) {
-        val all = Saver.KINDS; val now = Saver.kind(this)
+        val all = Saver.KINDS; val now = Saver.kind(this); val preview = SaverPreview(this)
         showPanel(tr("What it shows"), "", all.map { k -> Saver.kindName(k) + (if (k == now) "   ✓" else "") to {
             if (k == Saver.OWN) chooseFolder(from) else if (k == Saver.FILMS && !Where.hasKey) chooseKey(from) else { Saver.set(this, "saver", k); closePanel() }
-        } }, start = all.indexOf(now), about = all.map { when (it) {
+        } }, start = all.indexOf(now), beside = preview, reached = { preview.show(all[it]) }, about = all.map(::aboutSaver), back = from)
+    }
+    internal fun aboutSaver(kind: String) = when (kind) {
             Saver.SOLID -> tr("Landscapes in 3D, in the light and weather outside. Still in development.")
             Saver.WALL -> tr("Films, games, teams, album covers or flags glide over the whole screen.")
             Saver.FILMS -> tr("One film or series at a time, with its name and where to watch it.") + if (Where.hasKey) "" else " " + tr("Needs the free TMDB key.")
@@ -2259,7 +2276,6 @@ class MainActivity : Activity() {
             Saver.ONLINE -> tr("Online photos come from Wikimedia Commons, the picture library of Wikipedia.")
             Saver.OWN -> tr("Your photos on this TV or on a USB stick.")
             else -> tr("Drawn landscapes, in the light and weather outside.")
-        } }, back = from)
     }
 
     /** Several can be on at once; one always stays. */

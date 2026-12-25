@@ -48,4 +48,10 @@ class SaverTest {
         assertEquals("", day(null).words(at + 9_000_000L).second)
         assertTrue(day(null).close(at - 3_600_000L)); assertFalse(day(null).close(at - 8 * 3_600_000L)); assertTrue(day(null).close(at + 60_000L))
     }
+
+    /** An unknown word in a backup does no harm. */
+    @Test fun clockStyles() {
+        assertEquals(ClockFace.DIAL, ClockFace.of("DIAL")); assertEquals(ClockFace.THIN, ClockFace.of("other")); assertEquals(ClockFace.THIN, ClockFace.of(null))
+        assertEquals(listOf(ClockFace.STACKED, ClockFace.DIAL), ClockFace.values().filter { it.drawn })
+    }
 }
