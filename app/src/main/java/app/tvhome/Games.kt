@@ -140,5 +140,5 @@ FILTER(?d > "${today.minusMonths(1)}T00:00:00Z"^^xsd:dateTime && ?d < "${today.p
     private fun demoPicture(name: String) = "android.resource://app.tvhome/drawable/scene_$name"
 
     fun day(at: Long): String = day(Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate())
-    fun day(d: LocalDate): String = d.format(DateTimeFormatter.ofPattern(if (d.year == LocalDate.now().year) "d MMMM" else "d MMM yyyy", Lang.locale))
+    fun day(d: LocalDate): String = d.format(DateTimeFormatter.ofPattern(Lang.date(if (d.year == LocalDate.now().year) "d MMMM" else "d MMM yyyy"), Lang.locale))
 }

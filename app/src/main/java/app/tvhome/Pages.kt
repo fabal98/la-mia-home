@@ -232,7 +232,7 @@ internal class Pages(private val a: MainActivity) {
             add(many(16f, if (l == null && a.online) tr("One moment…") else if (days.isEmpty()) nothing(tr("Nothing is planned in the next days.")) else tr("The next seven days of everything you follow."), 2, quiet), 10)
             add(buttons(listOfNotNull(if ((l != null || !a.online) && days.isEmpty() && broken()) retry() else null, tr("What I follow") to { a.follows.open { at(tr("What I follow")) } }, hideButton())), 20)
             for ((d, games) in days) {
-                val name = when (d) { today -> tr("Today"); today.plusDays(1) -> tr("Tomorrow"); else -> d.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM", Lang.locale)).replaceFirstChar { it.titlecase(Lang.locale) } }
+                val name = when (d) { today -> tr("Today"); today.plusDays(1) -> tr("Tomorrow"); else -> d.format(java.time.format.DateTimeFormatter.ofPattern(Lang.date("EEEE d MMMM"), Lang.locale)).replaceFirstChar { it.titlecase(Lang.locale) } }
                 // One's own first and brighter, then the rest of the day.
                 val mixed = games.any { it.own } && games.any { !it.own }
                 row(name, games.sortedWith(compareBy({ !it.own }, { it.start })).take(24).map { m -> gameCard(m, { week(from) }, plain = true, dim = mixed && !m.own) })

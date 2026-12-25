@@ -29,8 +29,8 @@ internal class Setup(private val a: MainActivity) {
     private var at = 0
     /** The steps in their order. A box without inputs is not asked about them, nor anybody about the key when one is built in. */
     private var pages = (0..7).toList()
-    /** The town of the TV's time zone, once it is known. */
-    private var guess: Spot? = null
+    /** The town that was entered on the computer before the app was built, else that of the TV's time zone, once it is known. */
+    private var guess: Spot? = if (BuildConfig.PLACE_KNOWN) Spot(BuildConfig.PLACE, BuildConfig.LATITUDE, BuildConfig.LONGITUDE, land = BuildConfig.COUNTRY) else null
     private var views: List<View> = emptyList()
     private var refresh: List<() -> Unit> = emptyList()
     private lateinit var next: View
@@ -42,7 +42,7 @@ internal class Setup(private val a: MainActivity) {
         0 -> Lang.NAMES.toList().let { all -> Step(tr("Welcome"), tr("A few questions, and the home screen is yours. Which language do you prefer?"), all.indexOfFirst { it.first == Lang.code },
             all.map { (code, name) -> Choice(name, "", { if (code == Lang.code) "✓" else "" }) { if (code == Lang.code) go(1) else a.setupLanguage(code) } }) }
         1 -> Step(tr("Where is the TV?"), tr("For the weather, the light in the screensaver and where films are available. Only the position of the town is sent to Open-Meteo, never yours."), choices = listOfNotNull(
-            guess?.let { s -> Choice(s.name, tr("The town of the TV's time zone"), { if (Weather.chosen(a) && Weather.spot(a).name == s.name) "✓" else "" }) { a.setPlace(s, land = true); go(at + 1) } },
+            guess?.let { s -> Choice(s.name, if (BuildConfig.PLACE_KNOWN) tr("As entered on the computer") else tr("The town of the TV's time zone"), { if (Weather.chosen(a) && Weather.spot(a).name == s.name) "✓" else "" }) { a.setPlace(s, land = true); go(at + 1) } },
             Choice(tr("Another place"), tr("Type the name of a town"), { if (Weather.chosen(a) && Weather.spot(a).name != guess?.name) Weather.spot(a).name else "" }) { val before = Weather.spot(a); a.choosePlace { if (Weather.spot(a) != before) next else focused() } },
             Choice(tr("Temperature"), tr("Celsius or Fahrenheit"), { if (Weather.fahrenheit) "°F" else "°C" }) { a.swapDegrees() }))
         2 -> Keys.Layout.values().toList().let { all -> Step(tr("Keyboard"), tr("The order of the letters in the search."), all.indexOf(Keys.layout),
@@ -69,7 +69,7 @@ internal class Setup(private val a: MainActivity) {
         for (v in listOf(a.home as ViewGroup, a.allApps)) v.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         a.home.visibility = View.INVISIBLE; box.visibility = View.VISIBLE
         go(from)
-        if (!a.lookups.isShutdown) a.lookups.execute { val s = Weather.town(); a.main.post { if (!a.isDestroyed && s != null) {
+        if (!BuildConfig.PLACE_KNOWN && !a.lookups.isShutdown) a.lookups.execute { val s = Weather.town(); a.main.post { if (!a.isDestroyed && s != null) {
             guess = s
             // Not while somebody is in the middle of it.
             if (open && at == 1 && !a.panelOpen) { val row = views.indexOfFirst { it.hasFocus() }; go(1); if (row < 0) next.requestFocus() }

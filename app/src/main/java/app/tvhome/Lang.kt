@@ -22,6 +22,12 @@ object Lang {
     fun load(c: Context) { code = pick(chosen(c), Resources.getSystem().configuration.locales[0].language) }
     fun pick(chosen: String, tv: String) = listOf(chosen, tv).firstOrNull { it in NAMES } ?: "en"
 
+    /** The way a language writes a date, from a pattern such as "EEEE d MMMM": Freitag, 25. Dezember; viernes, 25 de diciembre. */
+    fun date(pattern: String, language: String = code): String {
+        val p = if (language in listOf("de", "es", "pt") && pattern.startsWith("E") && "MMMM" in pattern) pattern.replaceFirst(" ", ", ") else pattern
+        return if (language == "de") p.replace(Regex("d(?= |$)"), "d.") else if (language == "es" || language == "pt") p.replace("d MMMM", "d 'de' MMMM") else p
+    }
+
     fun text(english: String) = TEXTS[code]?.get(english) ?: english.substringBefore("|")
 }
 

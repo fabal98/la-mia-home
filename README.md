@@ -41,7 +41,7 @@
 
 - **Home screen.** Large app tiles, with a picture in Full HD behind each app. A console gets its own tile, in front, while it is switched on.
 - **App pictures in your style.** A drawing, soft light in the colour of the app, its large logo, or a slanted wall of what is inside: film posters, games, album covers, club badges, or flags for a VPN. All of them can move gently, or stand still.
-- **Any app fits in.** An app the project does not know gets a tile in the colour of its icon, without a square around it. Hold OK on an app and choose "Change picture" for another tile (icon, name or both), colour or background, with a preview. Or take a picture of your own, for the tile or the background: from a USB stick, or sent from the computer with `tools/tv-picture.sh PICTURE`. The app keeps a copy, which is not part of the backup.
+- **Any app fits in.** An app the project does not know gets a tile in the colour of its icon, without a square around it. Hold OK on an app and choose "Change picture" for another tile (icon, name or both), colour or background, with a preview. Or take a picture of your own, for the tile or the background: from a USB stick, or sent from the computer with `tools/tv-picture.sh PICTURE`. The app keeps a copy, which is also in the backup.
 - **Continue watching.** Titles your apps share with the TV, with a large picture, the story and a mark for new episodes. Finished with one? Hold OK to take it out of the row.
 - **Search that knows where things are.** Finds a film or series and says which of your apps has it, in your country or in others. It finishes titles while you type, and has ideas when you do not know what to watch: by kind, from what you are watching, or what is popular in your apps.
 - **Film page.** Poster, story, rating, director and cast, trailer, similar titles, a list of your own, and a button that opens the title in the right app.
@@ -161,20 +161,22 @@ adb pair ADDRESS:PAIRING_PORT CODE
 adb connect ADDRESS:PORT
 ```
 
-**2. Get the project and save how your TV is now.** This changes nothing on the TV.
+**2. Get the project.**
 
 ```bash
 git clone https://github.com/fabal98/la-mia-home.git
 cd la-mia-home
-tools/tv-backup.sh
 ```
 
-**3. Build and install.**
+**3. Build and install.** This finds Java and the Android SDK, builds the app, saves how your TV is now, installs it and opens it. Use it for updates too.
 
 ```bash
-./gradlew assembleRelease
-adb install -r app/build/outputs/apk/release/app-release.apk
+TV=ADDRESS:PORT tools/tv-install.sh
 ```
+
+The name of the TV is only needed the first time, or when several devices are connected. `tools/tv-adb.sh devices` shows it.
+
+By hand it is `tools/tv-backup.sh`, `./gradlew assembleRelease` with `JAVA_HOME` and `ANDROID_HOME` set, and `adb install -r app/build/outputs/apk/release/app-release.apk`.
 
 **4. Open La mia Home** from the apps on your TV. To open it with the Home button too, go to **Settings → Most used → Always open La mia Home** and follow the steps.
 
@@ -188,7 +190,7 @@ Then turn "Always open La mia Home" on once more.
 
 **5. Turn off wireless debugging** when you are done.
 
-The release build is signed with the debug key of your own computer. Keep using the same computer for updates, or sign it with a key of your own. On Windows, run the two scripts in Git Bash.
+The release build is signed with the debug key of your own computer. Keep using the same computer for updates, or sign it with a key of your own. On Windows, run the scripts in Git Bash.
 
 ## Go back at any time
 
@@ -249,7 +251,7 @@ Language, look, team, apps, time format, the town for the weather and the VPN ap
 
 Everything here is optional. Both files stay on your computer and are ignored by Git.
 
-**`local.properties`** says where the TV stands to begin with, for the weather, the screensaver and the streaming services. You can leave it out: the short setup of the first start asks for all of this.
+**`local.properties`** says where the TV stands to begin with, for the weather, the screensaver and the streaming services. The setup of the first start then offers this town first. You can leave the file out: the setup asks for all of this.
 
 ```properties
 home.place=Roma

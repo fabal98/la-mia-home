@@ -47,6 +47,8 @@ private val GREY = android.graphics.ColorMatrixColorFilter(android.graphics.Colo
 
 /** Set just before the page is built again in another language, to come back to the settings. */
 private var reopenSettings = -1
+/** The line on it that was pressed, to be on it again. */
+private var reopenRow = -1
 /** The step of the setup to go on with after the language was changed. */
 private var reopenSetup = -1
 
@@ -54,6 +56,7 @@ class MainActivity : Activity() {
     companion object {
         /** So many pictures of one folder are listed, the newest first. */
         private const val MOST = 200
+        private const val DOT = "   \u00B7   "
         /** Opened since the app started? */
         var shown = false
         /** The games for which there was a reminder already. */
@@ -217,7 +220,7 @@ class MainActivity : Activity() {
         select(0, animate = false)
         cards[0].view.requestFocus()
         (tiles + myConsoles()).distinct().forEach(::paintArt); loadWalls()
-        reopenSettings.let { at -> if (at >= 0) { reopenSettings = -1; main.post { if (!isDestroyed) openSettings(at) } } }
+        reopenSettings.let { at -> if (at >= 0) { reopenSettings = -1; val row = reopenRow; reopenRow = -1; main.post { if (!isDestroyed) openSettings(at, row) } } }
         if (first || reopenSetup >= 0) { setup.start(maxOf(0, reopenSetup)); reopenSetup = -1 }
         if (Build.VERSION.SDK_INT >= 33) {
             onBackInvokedDispatcher.registerOnBackInvokedCallback(0) { goBack() }
@@ -302,7 +305,7 @@ class MainActivity : Activity() {
     internal fun setupDone(town: Spot?) {
         prefs.edit().putBoolean("setup", true).apply()
         home.visibility = View.VISIBLE
-        // Better the town of the time zone than one in another country.
+        // The town entered on the computer, else that of the time zone: better than one in another country.
         if (!Weather.chosen(this) && town != null) setPlace(town, land = true)
         loadKeyboard(); rebuildTiles(); select(0, animate = false); cards[0].view.requestFocus(); updateClock()
         askForPrograms(); lookForUpdate()
@@ -317,6 +320,7 @@ class MainActivity : Activity() {
     internal fun swapDegrees() { prefs.edit().putBoolean("fahrenheit", !Weather.fahrenheit).apply(); Weather.loadUnit(this); updateClock(); settingRows.forEach { it.second() } }
 
     private var weatherAsked = 0L
+    private var weatherFailed = false
     private var matchesAsked = 0L
 
     /** Called every minute while the page is open, so nothing on it grows old. */
@@ -328,7 +332,7 @@ class MainActivity : Activity() {
             weatherAsked = now
             worker.execute {
                 val w = Weather.load(this)
-                main.post { if (w != null) { weather = w; weatherAt = SystemClock.elapsedRealtime(); updateClock() } else weatherAsked = SystemClock.elapsedRealtime() - 4 * 60_000 }
+                main.post { if (w != null) { weather = w; weatherAt = SystemClock.elapsedRealtime(); updateClock() } else { weatherAsked = SystemClock.elapsedRealtime() - 4 * 60_000; weatherFailed = true; updateClock() } }
             }
         }
     }
@@ -496,7 +500,7 @@ class MainActivity : Activity() {
         page.addView(texts, FrameLayout.LayoutParams(-2, -2, Gravity.TOP or Gravity.START).apply { leftMargin = dp(104 - 12); topMargin = dp(134) })
 
         // Apps
-        hint = text(14f, tone(190, 255, 255, 255), 500).apply { text = rowName(); maxLines = 1; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(420) }
+        hint = text(14f, tone(190, 255, 255, 255), 500).apply { maxLines = 1; ellipsize = TextUtils.TruncateAt.END; maxWidth = dp(400) }; tell(rowName())
         line = tileLine()
         halo = Artwork.halo(dp(CARD_W) / 2, dp(CARD_H) / 2, dp(HALO) / 2, dp(16) / 2f)
         fillRow()
@@ -675,7 +679,9 @@ class MainActivity : Activity() {
     /** The app as somebody dressed it on this TV. Always the same object, as long as nothing else is chosen. */
     private fun worn(t: Tile): Tile {
         val s = prefs.getString("look:" + t.packages.first(), null) ?: return t
-        return wornTiles.getOrPut(t.packages.first() + s) { t.dressed(Dress.of(s).only { OwnPicture.there(this, it) }) }
+        // What is there now counts: a picture can be missing after a restore and come back when it is chosen again.
+        val d = Dress.of(s).only { OwnPicture.there(this, it) }
+        return wornTiles.getOrPut(t.packages.first() + d.text()) { t.dressed(d) }
     }
     private fun undressed(t: Tile) = APPS.firstOrNull { it.same(t) } ?: ownTiles[t.packages.first()] ?: t
 
@@ -1071,7 +1077,9 @@ class MainActivity : Activity() {
         val day = ClockFace.day(ClockFace.now, now)
         greeting.text = hello
         val off = SleepTimer.at(this)
-        dateLine.text = (if (ClockFace.now == ClockFace.SMALL) listOf(listOfNotNull(day, weather?.text).joinToString(" · ")) else listOf(day, weather?.text)).plus(if (off > 0) tr("Turns off at %s", Clock.time(off)) else null).filterNotNull().joinToString("\n")
+        // An empty place would leave somebody guessing.
+        val sky = weather?.text ?: if (weatherFailed && !online) tr("No internet") else null
+        dateLine.text = (if (ClockFace.now == ClockFace.SMALL) listOf(listOfNotNull(day, sky).joinToString(" · ")) else listOf(day, sky)).plus(if (off > 0) tr("Turns off at %s", Clock.time(off)) else null).filterNotNull().joinToString("\n")
         clock.show(now); clockBox.contentDescription = "${Clock.time(now)}, ${dateLine.text}. ${tr("Weather for the next days")}"
         if (matches.isNotEmpty()) { syncGame(); showMatch(); announceStarts(); refreshScore() }
     }
@@ -1492,18 +1500,24 @@ class MainActivity : Activity() {
 
     /** Opened by holding OK on a tile of the home screen. */
     /** After an app was taken off the home screen: that it is gone, and the way back. */
-    private fun removed(t: Tile, from: () -> View?, then: () -> Unit) = showPanel(t.name, tr("%s is no longer on Home", t.name), listOf(tr("Undo") to { closePanel(); setOnHome(t, true, tell = false); then() }, tr("Done") to { closePanel() }), back = from)
+    private fun removed(t: Tile, from: () -> View?, then: () -> Unit) = showPanel(t.name, tr("%s is no longer on Home", t.name), listOf(tr("Undo") to { closePanel(); setOnHome(t, true, tell = false); then() }, tr("Done") to { closePanel() }), start = 1, back = from)
 
     /** The heading above the apps. In the first week, until somebody has held OK once, it says what the remote can do here. */
+    /** The line above the apps. Beside it there is room for a match. What does not fit into it, in larger lettering or another language, loses its last part, or gets a little smaller. */
+    private fun tell(what: String) {
+        hint.textSize = Look.size(14f); val room = dp(385)
+        hint.text = if (hint.paint.measureText(what) <= room) what else what.substringBefore(DOT)
+        hint.fit(room)
+    }
     private fun rowName(): String {
         if (prefs.getBoolean("held", false)) return LABEL
         val now = System.currentTimeMillis(); val since = prefs.getLong("hint_since", 0L)
         if (since == 0L) prefs.edit().putLong("hint_since", now).apply() else if (now - since > 7 * 24 * 3_600_000L) return LABEL
-        return tr("Hold OK on an app: move, change, remove") + "   \u00B7   \u25C0 " + tr("Menu")
+        return tr("Hold OK on an app: move, change, remove") + DOT + "\u25C0 " + tr("Menu")
     }
 
     private fun tileMenu(t: Tile) {
-        if (!prefs.getBoolean("held", false)) { prefs.edit().putBoolean("held", true).apply(); hint.text = rowName() }
+        if (!prefs.getBoolean("held", false)) { prefs.edit().putBoolean("held", true).apply(); tell(rowName()) }
         if (t.isConsole) return say(tr("A console that is on always stays first"))
         val app = installed(t)
         showPanel(t.name, "", listOfNotNull(
@@ -2225,9 +2239,9 @@ class MainActivity : Activity() {
     }
 
     /** Groups on the left; the lines of the chosen one on the right. */
-    private fun openSettings(at: Int = 0) {
+    private fun openSettings(at: Int = 0, row: Int = -1) {
         forgetSettings()
-        val rows = ArrayList<Pair<View, () -> Unit>>(); val groups = ArrayList<View>(); val sheets = ArrayList<ScrollView>()
+        val rows = ArrayList<Pair<View, () -> Unit>>(); val groups = ArrayList<View>(); val sheets = ArrayList<ScrollView>(); val linesOf = ArrayList<List<View>>()
         val names = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         val sheetBox = FrameLayout(this)
         lateinit var column: LinearLayout; lateinit var scroll: ScrollView; lateinit var inGroup: ArrayList<View>; lateinit var heading: View
@@ -2319,7 +2333,7 @@ class MainActivity : Activity() {
             view.onKey(KeyEvent.KEYCODE_DPAD_UP) { groups.getOrNull(at - 1)?.requestFocus() }
             view.onKey(KeyEvent.KEYCODE_DPAD_DOWN) { groups.getOrNull(at + 1)?.requestFocus() }
             paint()
-            groups.add(view); sheets.add(sheet); fills.add(::fill)
+            groups.add(view); linesOf.add(mine); sheets.add(sheet); fills.add(::fill)
             names.addView(view, LinearLayout.LayoutParams(-1, dp(45)).apply { bottomMargin = dp(5) })
             sheetBox.addView(sheet, FrameLayout.LayoutParams(-1, -1))
         }
@@ -2363,8 +2377,8 @@ class MainActivity : Activity() {
             line(R.drawable.ic_steps, tr("Setup"), tr("Go through the questions of the first start again"), { tr("Open") }) { closeAllApps(); setup.start() }
         }
         group(R.drawable.ic_contrast, tr("Appearance")) {
-            line(R.drawable.ic_sun, tr("Light look"), tr("A bright page instead of the dark one"), on = { Look.light }) { prefs.edit().putBoolean("light", !Look.light).apply(); reopenSettings = 2; recreate() }
-            line(R.drawable.ic_letters, tr("Bigger text"), tr("Easier to read from far away"), on = { Look.large }) { prefs.edit().putBoolean("large_text", !Look.large).apply(); reopenSettings = 2; recreate() }
+            line(R.drawable.ic_sun, tr("Light look"), tr("A bright page instead of the dark one"), on = { Look.light }) { prefs.edit().putBoolean("light", !Look.light).apply(); reopenSettings = 2; reopenRow = 0; recreate() }
+            line(R.drawable.ic_letters, tr("Bigger text"), tr("Easier to read from far away"), on = { Look.large }) { prefs.edit().putBoolean("large_text", !Look.large).apply(); reopenSettings = 2; reopenRow = 1; recreate() }
             line(R.drawable.ic_photo, tr("App pictures"), tr("What lies behind the apps"), { Artwork.pictures.title }) { v ->
                 val all = Pictures.values().toList(); val preview = Preview(this)
                 showPanel(tr("App pictures"), "", all.map { p -> p.title + (if (p == Artwork.pictures) "   \u2713" else "") to { choosePictures(p); closePanel() } },
@@ -2375,7 +2389,7 @@ class MainActivity : Activity() {
                 showPanel(tr("Clock style"), "", all.map { f -> f.title + (if (f == ClockFace.now) "   \u2713" else "") to { chooseClock(f); closePanel() } },
                     start = ClockFace.now.ordinal, about = all.map { it.about }, beside = preview, reached = { preview.clock = all[it] }) { v }
             }
-            line(R.drawable.ic_layers, tr("Glass effect"), tr("What lies behind shines through the menus at the side"), { Glass.now.title }) { v ->
+            line(R.drawable.ic_layers, tr("Glass effect"), tr("How much shines through the menus"), { Glass.now.title }) { v ->
                 val all = Glass.values().toList(); val preview = Preview(this).apply { show(Artwork.pictures); menu = Glass.now }
                 showPanel(tr("Glass effect"), "", all.map { g -> g.title + (if (g == Glass.now) "   \u2713" else "") to { Glass.choose(this, g); closePanel() } },
                     start = Glass.now.ordinal, about = all.map { it.about }, beside = preview, reached = { preview.menu = all[it] }) { v }
@@ -2492,6 +2506,7 @@ class MainActivity : Activity() {
         allApps.visibility = View.VISIBLE; home.visibility = View.INVISIBLE
         page.alpha = 0f; page.animate().alpha(1f).setDuration(220)
         (groups.getOrNull(at) ?: groups.first()).requestFocus()
+        linesOf.getOrNull(at)?.getOrNull(row)?.requestFocus()
         fun rest(n: Int) { if (settingGroups === groups && n < fills.size) { fills[n](); main.postDelayed({ rest(n + 1) }, 40) } }
         main.postDelayed({ rest(0) }, 300)
     }
@@ -2662,13 +2677,13 @@ class MainActivity : Activity() {
         if (tiles[selected].isConsole) return say(tr("A console that is on always stays first"))
         if (game != null && tiles[selected].name == matchApp) return say(tr("%s stays in front today, because of sport", matchApp))
         moving = true
-        hint.text = tr("Move with ◀ ▶, then press OK")
+        tell(tr("Move with ◀ ▶, then press OK"))
         outline(cards[selected], true)
     }
 
     private fun endMove() {
         moving = false
-        hint.text = rowName()
+        tell(rowName())
         outline(cards[selected], true)
         val names = tiles.filter { !it.isConsole }.map { it.name }.toMutableList()
         // On a match day this app is only in front for the day: its own place is kept.

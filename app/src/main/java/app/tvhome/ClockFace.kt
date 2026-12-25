@@ -47,7 +47,7 @@ enum class ClockFace {
         fun ofDay(hour: Int) = when (hour) { in 5..9 -> Color.rgb(255, 214, 130); in 10..16 -> Color.rgb(150, 208, 255); in 17..20 -> Color.rgb(255, 178, 122); else -> Color.rgb(192, 176, 255) }
         fun minutes(at: Date) = Calendar.getInstance().apply { time = at }.let { it.get(Calendar.HOUR_OF_DAY) * 60 + it.get(Calendar.MINUTE) }
         /** The small clock has a short date. */
-        fun day(face: ClockFace, at: Date): String = SimpleDateFormat(if (face == SMALL) "EEE d MMM" else if (Look.large) "EEE d MMMM" else "EEEE d MMMM", Lang.locale).format(at)
+        fun day(face: ClockFace, at: Date): String = SimpleDateFormat(Lang.date(if (face == SMALL) "EEE d MMM" else if (Look.large) "EEE d MMMM" else "EEEE d MMMM"), Lang.locale).format(at)
     }
 }
 

@@ -81,11 +81,19 @@ object Backup {
  * Answers a computer the TV has approved, and nobody else: the manifest asks for the DUMP permission, which apps cannot get.
  *   adb shell am broadcast -n app.tvhome/.BackupReceiver -a app.tvhome.SAVE
  *   adb shell am broadcast -n app.tvhome/.BackupReceiver -a app.tvhome.RESTORE --es settings TEXT
+ * The pictures of one's own go beside them: PICTURES, PICTURE and PUT.
  */
 class BackupReceiver : BroadcastReceiver() {
     override fun onReceive(c: Context, i: Intent) {
         when (i.action) {
             "app.tvhome.SAVE" -> { resultCode = 1; resultData = Base64.encodeToString(Backup.save(c).toByteArray(), Base64.NO_WRAP) }
+            // The pictures that somebody chose for apps: their names, then each in parts.
+            "app.tvhome.PICTURES" -> { resultCode = 1; resultData = OwnPicture.names(c).joinToString(" ") }
+            "app.tvhome.PICTURE" -> { resultCode = 1; resultData = Base64.encodeToString(OwnPicture.part(c, i.getStringExtra("name").orEmpty(), i.getIntExtra("part", 0)), Base64.NO_WRAP) }
+            "app.tvhome.PUT" -> {
+                val done = try { OwnPicture.put(c, i.getStringExtra("name").orEmpty(), i.getBooleanExtra("first", false), i.getBooleanExtra("last", false), Base64.decode(i.getStringExtra("data").orEmpty(), Base64.DEFAULT)) } catch (e: Exception) { false }
+                resultCode = if (done) 1 else 2; resultData = if (done) "taken" else "not taken"
+            }
             "app.tvhome.REPORT" -> { resultCode = 1; resultData = Base64.encodeToString(Report.text(c).toByteArray(), Base64.NO_WRAP) }
             "app.tvhome.RESTORE" -> {
                 val json = try { String(Base64.decode(i.getStringExtra("settings").orEmpty(), Base64.DEFAULT)) } catch (e: IllegalArgumentException) { "" }

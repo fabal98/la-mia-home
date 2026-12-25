@@ -8,6 +8,7 @@ HERE=$(pwd)
 . "$(dirname "$0")/tv-common.sh"
 
 [ $# -gt 0 ] || stop "Name at least one picture:  tools/tv-picture.sh PICTURE"
+right_tv "tools/tv-picture.sh PICTURE"
 TO="/sdcard/Pictures/La mia Home"
 files=()
 for f in "$@"; do

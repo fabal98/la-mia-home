@@ -38,7 +38,7 @@ object Episodes {
         if (p.type == 2) return NEW
         if (a == null || (p.season != null && p.season.toIntOrNull() != a.season)) return null
         if (a.last > 0 && now - a.last < WEEK && p.seen < a.last) return NEW
-        if (a.next > now && a.next - now < WEEK) return soon(Instant.ofEpochMilli(a.next).atZone(zone).format(DateTimeFormatter.ofPattern("EEE d MMM", Lang.locale)))
+        if (a.next > now && a.next - now < WEEK) return soon(Instant.ofEpochMilli(a.next).atZone(zone).format(DateTimeFormatter.ofPattern(Lang.date("EEE d MMM"), Lang.locale)))
         return null
     }
 

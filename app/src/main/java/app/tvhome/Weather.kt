@@ -35,7 +35,7 @@ data class Mood(val cloud: Float = 0f, val fog: Float = 0f, val fall: Fall = Fal
 
 /** One day of the forecast; rain is the chance of it in percent. */
 data class Day(val date: LocalDate, val code: Int, val max: Int, val min: Int, val rain: Int) {
-    fun name(today: LocalDate): String = when (date) { today -> tr("Today"); today.plusDays(1) -> tr("Tomorrow"); else -> date.format(DateTimeFormatter.ofPattern("EEEE d", Lang.locale)).replaceFirstChar(Char::uppercase) }
+    fun name(today: LocalDate): String = when (date) { today -> tr("Today"); today.plusDays(1) -> tr("Tomorrow"); else -> date.format(DateTimeFormatter.ofPattern(Lang.date("EEEE d"), Lang.locale)).replaceFirstChar(Char::uppercase) }
     val short: String get() = date.format(DateTimeFormatter.ofPattern("EEE", Lang.locale))
 }
 

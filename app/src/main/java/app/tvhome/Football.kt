@@ -35,7 +35,7 @@ data class Match(val start: Long, val timeKnown: Boolean, val host: String, val 
         val name = when (ChronoUnit.DAYS.between(Instant.ofEpochMilli(now).atZone(zone).toLocalDate(), at.toLocalDate())) {
             0L -> tr("Today")
             1L -> tr("Tomorrow")
-            else -> at.format(DateTimeFormatter.ofPattern("EEE d MMM", Lang.locale))
+            else -> at.format(DateTimeFormatter.ofPattern(Lang.date("EEE d MMM"), Lang.locale))
         }
         return if (timeKnown) "$name, ${Clock.time(start, zone)}" else name
     }

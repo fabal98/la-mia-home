@@ -39,7 +39,7 @@ object Sports {
 
     fun day(start: Long, now: Long, zone: ZoneId = ZoneId.systemDefault()): String {
         val at = Instant.ofEpochMilli(start).atZone(zone)
-        val name = when (ChronoUnit.DAYS.between(Instant.ofEpochMilli(now).atZone(zone).toLocalDate(), at.toLocalDate())) { 0L -> tr("Today"); 1L -> tr("Tomorrow"); else -> at.format(DateTimeFormatter.ofPattern("EEE d MMM", Lang.locale)) }
+        val name = when (ChronoUnit.DAYS.between(Instant.ofEpochMilli(now).atZone(zone).toLocalDate(), at.toLocalDate())) { 0L -> tr("Today"); 1L -> tr("Tomorrow"); else -> at.format(DateTimeFormatter.ofPattern(Lang.date("EEE d MMM"), Lang.locale)) }
         return "$name, ${Clock.time(start, zone)}"
     }
 

@@ -24,8 +24,8 @@ class LangTest {
         used += APPS.map { it.subtitle } + "App"
         assertEquals(Lang.NAMES.keys - "en", Lang.TEXTS.keys)
         for ((language, texts) in Lang.TEXTS) {
-            assertEquals(language, emptySet<String>(), used - texts.keys)
-            assertEquals(language, emptySet<String>(), texts.keys - used)
+            assertEquals("Not translated yet, in the file of \"$language\"", emptySet<String>(), used - texts.keys)
+            assertEquals("No longer used in the code, take it out of the file of \"$language\"", emptySet<String>(), texts.keys - used)
             texts.forEach { (en, it) -> assertEquals("$language: $en", en.split("%s").size, it.split("%s").size) }
         }
     }

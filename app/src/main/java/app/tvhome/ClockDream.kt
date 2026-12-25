@@ -177,7 +177,7 @@ class Scenery(private val c: Context, private val preview: Boolean = false, priv
     private fun dress(v: SaverView) {
         val now = Date()
         v.time = Clock.big(now)
-        v.date = listOfNotNull(SimpleDateFormat("EEEE d MMMM", Lang.locale).format(now), weather?.text).joinToString("   ·   ")
+        v.date = listOfNotNull(SimpleDateFormat(Lang.date("EEEE d MMMM"), Lang.locale).format(now), weather?.text).joinToString("   ·   ")
         v.forecast = if (Saver.forecast(c)) forecastStrip() else null
         v.sport = sport; v.match = day ?: v.match
         v.moving = Saver.moving(c); v.style = clock ?: Saver.style(c); v.wear(face ?: Saver.face(c) ?: ClockFace.now, ClockFace.minutes(now)); v.span = Saver.minutes(c) * 60f

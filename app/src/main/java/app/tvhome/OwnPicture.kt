@@ -58,6 +58,26 @@ object OwnPicture {
 
     fun read(c: Context, id: String): Bitmap? = if (!there(c, id)) null else try { BitmapFactory.decodeFile(file(c, id).path) } catch (e: OutOfMemoryError) { null }
 
+    // For the backup. A broadcast carries only so much, so a picture goes in parts.
+    const val PART = 150_000
+    fun names(c: Context) = folder(c).list().orEmpty().filter(::valid).sorted()
+    /** Empty after the last part. */
+    fun part(c: Context, id: String, n: Int): ByteArray = if (!there(c, id) || n < 0) ByteArray(0) else file(c, id).inputStream().use { s ->
+        val from = n.toLong() * PART; if (from >= file(c, id).length()) return ByteArray(0)
+        s.skip(from); val b = ByteArray(PART); var at = 0; while (at < PART) { val r = s.read(b, at, PART - at); if (r < 0) break; at += r }
+        b.copyOf(at)
+    }
+    /** The first part begins the file anew, and only a whole picture gets its name. */
+    fun put(c: Context, id: String, first: Boolean, last: Boolean, bytes: ByteArray): Boolean {
+        if (!valid(id)) return false
+        folder(c).mkdirs(); val part = File(folder(c), "$id.back"); if (first) part.delete()
+        if (part.length() + bytes.size > 20_000_000) return false
+        part.appendBytes(bytes)
+        if (!last) return true
+        val size = BitmapFactory.Options().apply { inJustDecodeBounds = true }; BitmapFactory.decodeFile(part.path, size)
+        return if (size.outWidth > 0) part.renameTo(file(c, id)) else { part.delete(); false }
+    }
+
     /** Deletes the copies that no app wears any more. */
     fun tidy(c: Context, used: Set<String>) { folder(c).listFiles()?.forEach { if (it.name !in used) it.delete() } }
 }

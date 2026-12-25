@@ -158,6 +158,7 @@ object Report {
             "${Build.MANUFACTURER} ${Build.MODEL}, Android ${Build.VERSION.RELEASE}",
             "Memory: ${mb(m.availMem)} free of ${mb(m.totalMem)}",
             "Running since ${time(System.currentTimeMillis() - SystemClock.elapsedRealtime())}",
+            "Internet: ${yes(c.getSystemService(android.net.ConnectivityManager::class.java).let { n -> n.activeNetwork?.let(n::getNetworkCapabilities)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true })}",
             "Home button: ${yes(AutoHome.on(c))}. Screensaver: ${if (dream) p.getString("saver", null) ?: "on" else "off"}",
             "Pictures: ${Artwork.pictures.name.lowercase()}. Glass: ${Glass.now.name.lowercase()}. Moving: ${yes(p.getBoolean("animated", false))}",
         ).joinToString("\n") + "\n\n" + happened.joinToString("\n").ifEmpty { "Nothing has been written down yet." }

@@ -17,14 +17,15 @@ android {
         applicationId = "app.tvhome"
         minSdk = 26
         targetSdk = 36
-        versionCode = 24
-        versionName = "0.24"
+        versionCode = 25
+        versionName = "0.25"
         // The user's own free TMDB key, on a line of its own in tmdb-key.txt. Without it the search does not know which service has a film.
         val key = rootProject.file("tmdb-key.txt").takeIf { it.exists() }?.readLines()?.map { it.trim() }?.firstOrNull { Regex("[A-Za-z0-9._-]{20,400}").matches(it) }.orEmpty()
         buildConfigField("String", "TMDB_KEY", "\"$key\"")
         // Where the TV stands, for the weather, the sun of the screensaver and the streaming services. From local.properties.
         fun own(name: String, usual: String) = mine.getProperty("home.$name", usual).trim().replace("\"", "")
         buildConfigField("String", "PLACE", "\"${own("place", "Roma")}\"")
+        buildConfigField("boolean", "PLACE_KNOWN", (own("place", "").isNotEmpty() && own("latitude", "").isNotEmpty() && own("longitude", "").isNotEmpty()).toString())
         buildConfigField("double", "LATITUDE", own("latitude", "41.90").toDouble().toString())
         buildConfigField("double", "LONGITUDE", own("longitude", "12.50").toDouble().toString())
         // The football team shown until another is chosen in the settings: ESPN's number for it, and its name. Empty means none.
