@@ -51,7 +51,7 @@
 - **What is on comes first.** The home screen shows the next or live event with its score. On a big day it turns black and white, with a countdown and your app in front. If you like, a reminder comes up to an hour before, with a button for your app. Messages tell you when something starts, when a goal falls and how it ended.
 - **Pages for everything:** today, a calendar of the next seven days, results and tables. A football match also has line-ups, statistics and scorers.
 - **Every part can be switched off,** for each team or league on its own. Watching later? Hide all results.
-- **What is new for your console.** News and the games of PlayStation Plus, what is just out and what comes next, for PlayStation 5 and Nintendo Switch.
+- **What is new for your console.** News and the games of PlayStation Plus, what is just out and what comes next, for PlayStation 5 and Nintendo Switch. You choose which of them you see.
 - **A short setup at the first start:** language, place, keyboard, apps, what is connected over HDMI, the pictures, the clock, the screensaver and sport, in nine questions. A small TV shows how each style looks with your own apps. You can skip it.
 - **Six clocks:** thin, bold, in the colour of the app, stacked, with hands, or small. The home screen and the screensaver can have different ones.
 - **Glass menus.** The page shines through the menus at the side, blurred. You choose how much, or not at all, and see it before.
@@ -141,7 +141,7 @@ They move on the TV. [See them move on the website](https://fabal98.github.io/la
 
 This is a young project made for one living room. Please read this before you install it:
 
-- It has been tried on **two real TVs** (TCL 75C89L and TCL QM8 85", both Google TV) and on the Android TV emulator. The [list of tested TVs](TESTED.md) is waiting for yours. On the 75C89L, version 0.19 was installed over 0.18 and kept all settings; the home screen, the menu and the glass quick settings were checked, and in 0.18 the Home button and the screensaver. The HDMI step of the setup and the screens for boxes without inputs, new in 0.19, have so far only been seen on the emulator. On other TVs, some things may look or work differently.
+- It has been tried on **two real TVs** (TCL 75C89L and TCL QM8 85", both Google TV) and on the Android TV emulator. The [list of tested TVs](TESTED.md) is waiting for yours. On the 75C89L, version 0.20 was installed over 0.19 and kept all settings; the home screen, the menu, the glass quick settings and the settings for consoles were checked, and in 0.18 the Home button and the screensaver. The HDMI step of the setup and the screens for boxes without inputs, new in 0.19, have so far only been seen on the emulator. On other TVs, some things may look or work differently.
 - **How smooth it is:** on that TV, with the same key presses in both, 0.3% of the pictures came late while moving through the apps, and 3.9% on Google TV's own home screen. Moving up and down it was 1.6% and 2.4%. Google TV needs less time for each picture (18 ms, here 24 ms). This was one short test, and the two screens show different things. The app used about 90 to 120 MB of memory, and 104 to 111 MB with its screensaver on.
 - There is **no ready-made app to download** yet. You build it yourself, or [let your AI do it](#let-your-ai-do-it).
 - The translations were made with an AI. Corrections by native speakers are very welcome.

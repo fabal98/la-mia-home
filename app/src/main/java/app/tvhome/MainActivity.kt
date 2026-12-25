@@ -2244,7 +2244,13 @@ class MainActivity : Activity() {
                 }) { v -> choosePort(r) { v } }
             }
             part(tr("News and new games"))
-            CONSOLES.forEach { t -> line(R.drawable.ic_gamepad, t.name, "", { tr("Open") }) { v -> pages.console(t) { v } } }
+            fun wanted(t: Tile) = prefs.getBoolean("news:" + t.name, true)
+            CONSOLES.forEach { t -> line(R.drawable.ic_gamepad, t.name, "", { tr("Open") }, shown = { wanted(t) }) { v -> pages.console(t) { v } } }
+            line(R.drawable.ic_check, tr("Your consoles"), tr("Which ones you want to read about here"), { CONSOLES.filter(::wanted).joinToString(", ") { it.name }.ifEmpty { tr("Off") } }) { v ->
+                showPanel(tr("Your consoles"), tr("Which ones you want to read about here"), CONSOLES.mapIndexed { i, t ->
+                    t.name to { prefs.edit().putBoolean("news:" + t.name, !wanted(t)).apply(); panelButtons.getOrNull(i)?.let { panelSwitch(it, wanted(t)) }; settingRows.forEach { it.second() } }
+                } + (tr("Done") to { closePanel() }), on = { i -> CONSOLES.getOrNull(i)?.let(::wanted) }) { v }
+            }
             if (hasPorts) part(tr("More"))
             if (hasPorts) switch(R.drawable.ic_input, tr("Show all inputs"), tr("In the menu, also the empty ones"), "all_ports", false) { fillPorts() }
             if (hasPorts) switch(R.drawable.ic_gamepad, tr("Live console by itself"), tr("Without pressing the button; the TV goes black for a moment"), "live_auto", false) { liveHeld = false; if (!prefs.getBoolean("live_auto", false)) stopLive() }
