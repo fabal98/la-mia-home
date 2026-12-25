@@ -1010,7 +1010,7 @@ class MainActivity : Activity() {
         greeting.text = hello
         val off = SleepTimer.at(this)
         dateLine.text = (if (ClockFace.now == ClockFace.SMALL) listOf(listOfNotNull(day, weather?.text).joinToString(" · ")) else listOf(day, weather?.text)).plus(if (off > 0) tr("Turns off at %s", Clock.time(off)) else null).filterNotNull().joinToString("\n")
-        clock.show(now)
+        clock.show(now); clockBox.contentDescription = "${Clock.time(now)}, ${dateLine.text}. ${tr("Weather for the next days")}"
         if (matches.isNotEmpty()) { syncGame(); showMatch(); announceStarts(); refreshScore() }
     }
 
@@ -1478,6 +1478,7 @@ class MainActivity : Activity() {
         sheet.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f)); if (reading) sheet.addView(foot)
         panel.addView(sheet, FrameLayout.LayoutParams(dp(wide), -1, Gravity.END).apply { setMargins(0, dp(18), dp(18), dp(18)) })
         // beside: something to look at while choosing, in the middle of what the panel leaves free.
+        panel.setBackgroundColor(Color.argb(if (beside != null) 215 else 150, 0, 0, 0))
         if (beside != null) { val free = 960 - wide - 18; val w = free - 72; panel.addView(beside, FrameLayout.LayoutParams(dp(w), dp(w * 9 / 16), Gravity.CENTER_VERTICAL).apply { leftMargin = dp(36) }) }
         for (v in listOf(home as ViewGroup, allApps, filmPage, pages.box, setup.box)) v.descendantFocusability = ViewGroup.FOCUS_BLOCK_DESCENDANTS
         panel.visibility = View.VISIBLE
@@ -2180,9 +2181,9 @@ class MainActivity : Activity() {
             line(R.drawable.ic_folder, tr("Folder"), tr("For my photos: on this TV or on a USB stick"), { Saver.folder(this).ifEmpty { tr("All") } }, shown = { Saver.kind(this) == Saver.OWN }) { v -> chooseFolder { v } }
             choose(R.drawable.ic_hourglass, tr("New picture after"), tr("How long each picture stays"), Saver.MINUTES, { Saver.minutes(this) }, { if (it == 1) tr("1 minute") else tr("%s minutes", it) }) { prefs.edit().putInt("saver_minutes", it).apply() }
             switch(R.drawable.ic_motion, tr("Animated pictures"), tr("When off, each picture stands still"), "saver_moving", Saver.lively()) { }
-            line(R.drawable.ic_clock, tr("Clock"), tr("Size and place of the clock"), { Saver.styleName(Saver.style(this)) }) { v ->
+            line(R.drawable.ic_clock, tr("Clock size"), tr("Large, small in the corner, or none"), { Saver.styleName(Saver.style(this)) }) { v ->
                 val all = ClockStyle.values().toList(); val now = Saver.style(this); val preview = SaverPreview(this).apply { show(Saver.kind(this@MainActivity)) }
-                showPanel(tr("Clock"), tr("Size and place of the clock"), all.map { x -> Saver.styleName(x) + (if (x == now) "   \u2713" else "") to { closePanel(); Saver.set(this, "saver_clock", x.name); settingRows.forEach { it.second() } } }, start = now.ordinal, beside = preview, reached = { preview.clock(all[it]) }) { v }
+                showPanel(tr("Clock size"), "", all.map { x -> Saver.styleName(x) + (if (x == now) "   \u2713" else "") to { closePanel(); Saver.set(this, "saver_clock", x.name); settingRows.forEach { it.second() } } }, start = now.ordinal, beside = preview, reached = { preview.clock(all[it]) }) { v }
             }
             line(R.drawable.ic_clock, tr("Clock style"), tr("On the screensaver"), { Saver.face(this)?.saverTitle ?: tr("Same as Home") }, shown = { Saver.style(this) != ClockStyle.NONE }) { v ->
                 val all = listOf<ClockFace?>(null) + ClockFace.values(); val now = Saver.face(this); val preview = SaverPreview(this).apply { show(Saver.kind(this@MainActivity)) }
@@ -2279,7 +2280,7 @@ class MainActivity : Activity() {
     }
 
     /** Several can be on at once; one always stays. */
-    private fun chooseWalls(from: () -> View?) = showPanel(tr("On the wall"), if (Where.hasKey) tr("The theme changes with every picture.") else tr("Walls of films need the free TMDB key, see Films and series."), Theme.values().map { t -> t.title to {
+    private fun chooseWalls(from: () -> View?) = showPanel(tr("On the wall"), if (Where.hasKey) tr("The theme changes with every picture.") else tr("Walls of films need the free TMDB key. You add it in the settings, under Films and series."), Theme.values().map { t -> t.title to {
         val now = Saver.themes(this); val new = if (t in now) now - t else now + t
         if (new.isNotEmpty()) { Saver.set(this, "saver_walls", new.joinToString(",") { it.name }); panelButtons.getOrNull(t.ordinal)?.let { panelSwitch(it, t in new) }; settingRows.forEach { it.second() } } else say(tr("One has to stay on"))
     } } + (tr("Done") to { closePanel() }), on = { i -> Theme.values().getOrNull(i)?.let { it in Saver.themes(this) } }, back = from)

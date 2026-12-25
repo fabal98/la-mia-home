@@ -49,7 +49,7 @@ internal class Setup(private val a: MainActivity) {
         // The 3D pictures are not finished: only for those who have them already.
         4 -> Pictures.values().filter { it != Pictures.SOLID || it == Artwork.pictures }.let { all -> Step(tr("App pictures"), tr("Choose what you see behind your apps. The small TV shows how it looks."), all.indexOf(Artwork.pictures),
             all.map { p -> Choice(p.title, "", { if (p == Artwork.pictures) "✓" else "" }) { a.choosePictures(p); go(5) } }, Preview(a).let { v -> Small(v, all.map { it.about }, { v.show(all[it]) }, { v.show(Artwork.pictures) }) }) }
-        5 -> ClockFace.values().toList().let { all -> Step(tr("Clock"), tr("Choose how the time is shown. The small TV shows how it looks."), all.indexOf(ClockFace.now),
+        5 -> ClockFace.values().toList().let { all -> Step(tr("Clock style"), tr("Choose how the time is shown. The small TV shows how it looks."), all.indexOf(ClockFace.now),
             all.map { f -> Choice(f.title, "", { if (f == ClockFace.now) "✓" else "" }) { a.chooseClock(f); go(6) } }, Preview(a).let { v -> Small(v, all.map { it.about }, { v.clock = all[it] }, { v.show(Artwork.pictures); v.clock = ClockFace.now }) }) }
         // Those that work at once: the others need a key or a folder, or are not finished.
         6 -> Saver.KINDS.filter { it == Saver.kind(a) || it != Saver.SOLID && it != Saver.OWN && (it != Saver.FILMS || Where.hasKey) }.let { all -> Step(tr("Screensaver"), tr("Choose what the TV shows when nobody uses it. You turn it on in the settings, under Screensaver."), all.indexOf(Saver.kind(a)),

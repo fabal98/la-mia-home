@@ -70,7 +70,7 @@ class ClockArt(private val font: (Int) -> Typeface) {
     fun draw(c: Canvas, f: ClockFace, at: Date, right: Float, top: Float, u: Float, colour: Int) {
         pen.color = colour
         when (f) {
-            ClockFace.DIAL -> dial(c, ClockFace.minutes(at), right - DIAL * u / 2, top + (TOP + DIAL / 2) * u, DIAL * u / 2)
+            ClockFace.DIAL -> dial(c, ClockFace.minutes(at), right - DIAL * u / 2, top + (TOP + DIAL / 2) * u, DIAL * u / 2, Artwork.alpha(Artwork.base, 130))
             ClockFace.STACKED -> Clock.big(at).split(":").let { (h, m) -> stacked(c, h, m, Clock.half(at), right, top + (TOP + HIGH) * u, HIGH * u, Paint.Align.RIGHT) }
             else -> {
                 val x = right - width(f, at, u); ready(f, u); val y = top - pen.ascent(); val text = Clock.big(at)
@@ -92,9 +92,11 @@ class ClockArt(private val font: (Int) -> Typeface) {
         pen.textAlign = Paint.Align.LEFT
     }
 
-    fun dial(c: Canvas, minutes: Int, x: Float, y: Float, r: Float) {
-        val ink = pen.color; val a = Color.alpha(ink)
-        pen.style = Paint.Style.FILL; pen.alpha = a * 20 / 255; c.drawCircle(x, y, r * .97f, pen)
+    fun dial(c: Canvas, minutes: Int, x: Float, y: Float, r: Float, ground: Int = 0) {
+        val ink = pen.color; val a = Color.alpha(ink); pen.style = Paint.Style.FILL
+        // ground: calms the picture behind the hands.
+        if (ground != 0) { pen.color = ground; c.drawCircle(x, y, r * .97f, pen); pen.color = ink }
+        pen.alpha = a * 20 / 255; c.drawCircle(x, y, r * .97f, pen)
         pen.style = Paint.Style.STROKE; pen.strokeCap = Paint.Cap.ROUND
         pen.alpha = a * 105 / 255; pen.strokeWidth = r * .024f; c.drawCircle(x, y, r * .97f, pen)
         fun ray(turn: Float, from: Float, to: Float, wide: Float) { val w = Math.toRadians(turn.toDouble()); val dx = sin(w).toFloat() * r; val dy = -cos(w).toFloat() * r; pen.strokeWidth = r * wide; c.drawLine(x + dx * from, y + dy * from, x + dx * to, y + dy * to, pen) }
@@ -118,7 +120,7 @@ internal class ClockView(a: MainActivity) : View(a) {
     var accent = Color.WHITE
         set(v) { if (field != v) { field = v; if (ClockFace.now == ClockFace.COLOUR) invalidate() } }
 
-    fun show(now: Date) { at = now; contentDescription = Clock.time(now); requestLayout(); invalidate() }
+    fun show(now: Date) { at = now; requestLayout(); invalidate() }
     override fun onMeasure(w: Int, h: Int) = setMeasuredDimension(kotlin.math.ceil(art.width(ClockFace.now, at, u)).toInt(), kotlin.math.ceil(art.height(ClockFace.now, u)).toInt())
     override fun onDraw(c: Canvas) = art.draw(c, ClockFace.now, at, width.toFloat(), 0f, u, if (ClockFace.now == ClockFace.COLOUR) ClockFace.tint(accent) else INK)
 }
