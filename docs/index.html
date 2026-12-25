@@ -29,7 +29,7 @@
   /* The light of the room: it takes the colour of the picture that is shown. */
   .glow { position: fixed; inset: 0; z-index: -1; --glow: #1f55d8; transition: --glow .7s var(--ease);
     background: radial-gradient(62rem 48rem at 90% 3rem, color-mix(in oklab, var(--glow) 58%, transparent), transparent 72%), radial-gradient(52rem 34rem at 0% 100%, color-mix(in oklab, var(--glow) 28%, transparent), transparent 74%); }
-  .wrap { width: min(82rem, 100% - clamp(2.5rem, 9vw, 9rem)); margin-inline: auto; }
+  .wrap { width: min(92rem, 100% - clamp(2.5rem, 9vw, 9rem)); margin-inline: auto; }
   header { display: flex; justify-content: space-between; align-items: center; padding: 1.5rem 0 0; }
   header strong { font-weight: 600; font-size: 1.1875rem; }
   nav { display: flex; gap: 1.75rem; }
@@ -40,7 +40,7 @@
   .one { white-space: nowrap; }
   .hello { margin: 0 auto 0 1.4rem; color: var(--soft); font-variant-numeric: tabular-nums; }
   .quiet { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-  h2 { font-size: 1.875rem; font-weight: 600; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
+  h2 { font-size: clamp(1.875rem, 2.5vw, 2.375rem); font-weight: 600; line-height: 1.15; letter-spacing: -.02em; text-wrap: balance; }
   h3 { font-size: 1.25rem; font-weight: 600; }
 
   .hero, .part { display: grid; grid-template-columns: var(--side) minmax(0, 1fr); gap: var(--gap); align-items: start; }
@@ -85,7 +85,17 @@
   .tile:hover, .tile[aria-pressed="true"] { color: #fff; }
   .tile[aria-pressed="true"] img { box-shadow: 0 0 0 3px #fff, 0 .8rem 1.8rem color-mix(in oklab, var(--tint, #1f55d8) 70%, transparent); transform: scale(1.03); }
   .tile:focus-visible { outline: none; } .tile:focus-visible img { outline: 3px solid #fff; outline-offset: 5px; }
-  html:not(.js) .tiles, html:not(.js) .hint { display: none; }
+  /* With room beside it, the row of small pictures stands at the right of the large one: the television gets the space. */
+  @media (min-width: 1101px) {
+    .js .hero .sheet { --aside: 8.75rem; width: min(100%, max(56rem, (100svh - 21rem) * 1.7778 + var(--aside))); }
+    .js .panel:not([hidden]) { display: grid; grid-template-columns: minmax(0, 1fr) calc(var(--aside) - 1.5rem); column-gap: 1.5rem; grid-template-rows: auto 1fr; }
+    .js .panel .stage, .js .panel .words { grid-column: 1; }
+    .js .panel .words { width: calc(100% - 13rem); }
+    .js .panel .tiles { grid-area: 1 / 2 / span 2 / auto; flex-direction: column; gap: .75rem; margin: 0; }
+    .js .panel .tile { flex: none; width: 100%; font-size: .875rem; line-height: 1.2; } .js .panel .tile span { margin-top: .4rem; } .js .panel .tile img { border-radius: .65rem; }
+    .js .go { right: var(--aside); top: calc((100cqw - var(--aside)) * .5625 + 1.35rem); }
+  }
+  html:not(.js) .tiles, html:not(.js) .hint, html:not(.js) .copy { display: none; }
 
   .pill { display: inline-block; padding: .82rem 1.6rem; border-radius: 99px; border: 1px solid rgb(255 255 255 / .22); background: rgb(58 61 72 / .72); color: #fff; font: 500 1.0625rem/1.3 Outfit, sans-serif; text-decoration: none; cursor: pointer; transition: transform .16s var(--ease), background .16s, color .16s; }
   .pill.main, .pill:hover { background: #fff; border-color: #fff; color: var(--dark); }
@@ -103,14 +113,46 @@
 
   .part { padding-top: clamp(5rem, 10vw, 8rem); scroll-margin-top: -2rem; }
   .side p { margin-top: .9rem; color: var(--soft); }
-  .side ol { margin-top: 1rem; padding-left: 1.2rem; color: #d6d9e2; } .side li { padding-left: .3rem; margin-top: .4rem; } .side li::marker { color: #fff; font-weight: 600; }
-  .prompts { display: grid; gap: 1rem; }
-  .prompt { padding: clamp(1.4rem, 2.6vw, 2.1rem); border-radius: 1.35rem; background: linear-gradient(100deg, rgb(255 255 255 / .09), rgb(120 136 220 / .2)); box-shadow: inset 0 0 0 1px var(--line); }
-  .prompt p { margin: .7rem 0 1.4rem; font-size: 1.1875rem; line-height: 1.55; max-width: 60ch; color: #e4e6ee; overflow-wrap: anywhere; }
+  /* One day by the lake: the screensaver from edge to edge. Scrolling lets the day pass. */
+  .day { margin-top: clamp(5rem, 10vw, 8rem); }
+  .js .day { height: 380svh; }
+  .view { position: relative; height: 100svh; min-height: 34rem; overflow: hidden; }
+  .js .view { position: sticky; top: 0; }
+  .land { position: absolute; inset: 0; mask: linear-gradient(transparent, #000 16%, #000 66%, transparent 97%); }
+  .land img, .land canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 60%; }
+  .land::after { content: ""; position: absolute; inset: 0; background: radial-gradient(58% 34% at 50% 27%, rgb(8 9 12 / .36), transparent); }
+  .js .land img + img { opacity: 0; } html:not(.js) .land img + img { display: none; }
+  .land canvas { opacity: 0; transition: opacity .8s; } .land canvas.run { opacity: 1; }
+  .hour { position: absolute; inset: 13% 0 auto; text-align: center; font-weight: 200; font-size: clamp(5.5rem, 14vw, 13rem); line-height: 1; letter-spacing: -.03em; font-variant-numeric: tabular-nums; text-shadow: 0 .1em .5em rgb(8 9 12 / .4); }
+  .hour b { font-weight: inherit; }
+  .hour span { display: block; margin-bottom: .5rem; font-weight: 500; font-size: 1.1875rem; letter-spacing: 0; }
+  html:not(.js) .hour { display: none; }
+  .tell { position: absolute; left: 50%; translate: -50%; bottom: clamp(2.5rem, 7vh, 5rem); width: min(92rem, 100% - clamp(2.5rem, 9vw, 9rem)); display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--gap); align-items: end; }
+  .tell h2 { font-size: clamp(2.2rem, 4.4vw, 4rem); line-height: 1.05; letter-spacing: -.03em; }
+  .tell h2 span { display: block; }
+  .tell p { max-width: 30rem; color: #dfe2ea; font-size: 1.1875rem; }
+
+  /* Getting it: what one does at the left, how it goes at the right. */
+  .start { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.08fr); gap: clamp(2.5rem, 6vw, 6rem); align-items: center; padding-top: clamp(5rem, 10vw, 8rem); scroll-margin-top: -3rem; }
+  .start h2 { font-size: clamp(2.4rem, 4.6vw, 4rem); line-height: 1.05; letter-spacing: -.03em; }
+  .start .big { margin-top: 1.25rem; font-size: 1.25rem; color: #d6d9e2; max-width: 32rem; }
+  .start ol:not(.chat) { margin: 1.75rem 0 2rem; padding: 0; list-style: none; counter-reset: step; max-width: 32rem; }
+  .start ol:not(.chat) li { counter-increment: step; display: grid; grid-template-columns: 2.25rem 1fr; padding: .85rem 0; border-top: 1px solid var(--line); }
+  .start ol:not(.chat) li::before { content: counter(step); font-weight: 600; font-size: 1.25rem; line-height: 1.3; }
+  .start li div span { color: var(--soft); display: block; } .start li b { font-weight: 500; font-size: 1.125rem; }
+  .more { grid-column: 1 / -1; margin-top: calc(var(--gap) * -.4); border-top: 1px solid var(--line); padding-top: .75rem; }
+  .small { margin-top: 1rem; font-size: .9375rem; color: #a3a8b7; max-width: 32rem; }
+  .chat { list-style: none; padding: clamp(1.25rem, 2.4vw, 2rem); display: grid; gap: .7rem; border-radius: 1.6rem; background: linear-gradient(160deg, rgb(255 255 255 / .1), rgb(120 136 220 / .16)); box-shadow: inset 0 0 0 1px var(--line); }
+  .chat li { max-width: 86%; width: fit-content; padding: .8rem 1.15rem; border-radius: 1.25rem; line-height: 1.45; background: rgb(8 9 12 / .55); border-bottom-left-radius: .35rem; }
+  .chat li.me { justify-self: end; background: #fff; color: var(--dark); border-radius: 1.25rem; border-bottom-right-radius: .35rem; }
+  .chat.wait li { opacity: 0; } .chat.talk li { animation: say .55s var(--ease) both; animation-delay: calc(var(--n) * .28s); }
+  @keyframes say { from { opacity: 0; transform: translateY(.8rem); } }
+  figcaption { margin-top: .9rem; font-size: .9375rem; color: #a3a8b7; }
+  .text { padding: 1.1rem 1.3rem; border-radius: 1.1rem; background: #13151c; box-shadow: inset 0 0 0 1px var(--line); color: #e4e6ee; overflow-wrap: anywhere; }
   pre { margin-bottom: 1.4rem; padding: 1.5rem 1.7rem; border-radius: 1.35rem; background: #13151c; box-shadow: inset 0 0 0 1px var(--line); overflow-x: auto; font: 400 .9375rem/1.8 ui-monospace, Menlo, Consolas, monospace; color: #dfe3ee; }
   code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .92em; }
   details { padding: .4rem 0; } summary { width: fit-content; padding: .5rem 0; color: #d6d9e2; cursor: pointer; text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: .22em; } summary:hover { color: #fff; }
-  details p { margin: .6rem 0 1.2rem; color: var(--soft); max-width: 60ch; } details pre { margin: 0; }
+  details p { margin: .6rem 0 1.2rem; color: var(--soft); max-width: 60ch; } details pre { margin: 0; } details .rows { margin-top: .8rem; } details .pill { margin-bottom: 1rem; }
   .rows { list-style: none; padding: 0; display: grid; gap: .6rem; }
   .row { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1.2rem; align-items: center; padding: 1rem 1.45rem; border-radius: 1.1rem; background: linear-gradient(100deg, rgb(255 255 255 / .115), rgb(140 150 210 / .15)); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .13); }
   .row b { display: block; font-weight: 500; font-size: 1.125rem; }
@@ -142,9 +184,12 @@
     .row { grid-template-columns: auto minmax(0, 1fr); padding: 1rem 1.15rem; align-items: start; }
     .row em { grid-column: 2; text-align: left; margin-top: -.75rem; }
     .compare { border-radius: 1rem; }
+    .start, .tell { grid-template-columns: minmax(0, 1fr); } .tell { gap: 1rem; } .tell p { font-size: 1.0625rem; }
+    .hour { inset: 15% 0 auto; } .land { mask: linear-gradient(transparent, #000 14%, #000 55%, transparent 84%); } .land img { object-position: 32% 50%; }
+    .chat li { max-width: 92%; }
     .glow { background: radial-gradient(30rem 32rem at 95% 5rem, color-mix(in oklab, var(--glow) 58%, transparent), transparent 74%), radial-gradient(26rem 24rem at 0% 100%, color-mix(in oklab, var(--glow) 26%, transparent), transparent 74%); }
   }
-  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before { transition: none !important; animation: none !important; } .fx, .sky { display: none; } }
+  @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before { transition: none !important; animation: none !important; } .fx, .sky, .land canvas { display: none; } }
 </style>
 </head>
 <body>
@@ -231,9 +276,39 @@
       </div>
     </section>
 
-    <section class="part" id="ai">
-      <div class="side"><h2>No cables, no coding</h2><p>Your computer talks to the TV over your <span class="one">Wi-Fi</span>. An AI assistant does the technical part and tells you what to press on the remote.</p><ol><li>Open an AI assistant that can work on your computer, such as Claude Code, Codex, Cursor or Gemini CLI.</li><li>Copy the text and paste it in.</li><li>Answer its questions. It asks before it changes a setting on your TV.</li></ol><p>A normal AI chat in the browser cannot do this. The computer and the TV have to be in the same network.</p></div>
-      <div class="prompts"><div class="prompt"><h3>Put La mia Home on my TV</h3><p>Clone https://github.com/fabal98/la-mia-home and read AGENTS.md and .claude/skills/install-on-tv/SKILL.md. Then install the app on my TV with me, step by step. I am not a programmer. Ask before you change anything on the TV besides installing the app.</p><button type="button" class="pill copy main">Copy the install text</button></div><div class="prompt"><h3>Build my own home screen from it</h3><p>Clone https://github.com/fabal98/la-mia-home and read AGENTS.md and .claude/skills/make-your-own/SKILL.md. I want my own TV home screen, with this one as an example. Ask me what I like, and show me a picture before you build anything.</p><button type="button" class="pill copy">Copy the build text</button></div>
+  </div>
+  <section class="day" id="day" aria-labelledby="day-title">
+    <div class="view">
+      <div class="land" role="img" aria-label="The same lake with a hut, from a snowy morning over noon and sunset to a night with moon and stars">
+        <img src="images/day-snow.webp" srcset="images/medium/day-snow.webp 1000w, images/day-snow.webp 1920w" sizes="max(100vw, 178vh)" width="1920" height="1080" alt="" loading="lazy">
+        <img src="images/day-noon.webp" srcset="images/medium/day-noon.webp 1000w, images/day-noon.webp 1920w" sizes="max(100vw, 178vh)" width="1920" height="1080" alt="" loading="lazy">
+        <img src="images/day-gold.webp" srcset="images/medium/day-gold.webp 1000w, images/day-gold.webp 1920w" sizes="max(100vw, 178vh)" width="1920" height="1080" alt="" loading="lazy">
+        <img src="images/day-dusk.webp" srcset="images/medium/day-dusk.webp 1000w, images/day-dusk.webp 1920w" sizes="max(100vw, 178vh)" width="1920" height="1080" alt="" loading="lazy">
+        <img src="images/day-night.webp" srcset="images/medium/day-night.webp 1000w, images/day-night.webp 1920w" sizes="max(100vw, 178vh)" width="1920" height="1080" alt="" loading="lazy">
+      </div>
+      <p class="hour" aria-hidden="true"><span>Snow</span><b>08:20</b></p>
+      <div class="tell"><h2 id="day-title"><span>Nobody watching?</span> <span>It becomes a window.</span></h2><p>The screensaver paints a landscape that follows the real weather, the sun and the moon where you live.</p></div>
+    </div>
+  </section>
+  <div class="wrap">
+    <section class="start" id="ai">
+      <div>
+        <h2>No cables, no coding.</h2>
+        <p class="big">Your computer talks to the TV over your <span class="one">Wi-Fi</span>. An AI assistant does the technical part and tells you what to press on the remote.</p>
+        <ol>
+          <li><div><b>Open an AI assistant on your computer</b><span>One that can work on it, such as Claude Code, Codex, Cursor or Gemini CLI. A normal chat in the browser cannot do this.</span></div></li>
+          <li><div><b>Copy the text and paste it in</b><span>It tells the assistant where to find the project.</span></div></li>
+          <li><div><b>Answer its questions</b><span>It asks before it downloads something or changes a setting on your TV.</span></div></li>
+        </ol>
+        <button type="button" class="pill copy main" data-copy="text-install">Copy the install text</button>
+        <details open><summary>See the text first</summary><p class="text" id="text-install">Clone https://github.com/fabal98/la-mia-home and read AGENTS.md and .claude/skills/install-on-tv/SKILL.md. Then install the app on my TV with me, step by step. I am not a programmer. Ask before you change anything on the TV besides installing the app.</p></details>
+      </div>
+      <figure>
+        <ol class="chat" id="chat"><li class="me" style="--n:0"><span class="quiet">You: </span>Put La mia Home on my TV.</li><li style="--n:1"><span class="quiet">AI: </span>Gladly. Which TV do you have, and which town is the weather for?</li><li class="me" style="--n:2"><span class="quiet">You: </span>A TCL with Google TV, in Rome.</li><li style="--n:3"><span class="quiet">AI: </span>On the remote: Settings, System, About. Press OK seven times on “Android TV OS build”. Then turn on Wireless debugging and tell me the code you see.</li><li class="me" style="--n:4"><span class="quiet">You: </span>482 915</li><li style="--n:5"><span class="quiet">AI: </span>Connected over your Wi-Fi. I saved how your TV is now. May I install the app?</li><li class="me" style="--n:6"><span class="quiet">You: </span>Yes, please.</li><li style="--n:7"><span class="quiet">AI: </span>Done. It is open on your TV.</li></ol>
+        <figcaption>An example of how it goes. Every assistant finds its own words.</figcaption>
+      </figure>
+      <div class="more">
+        <details><summary>I would rather build my own home screen from it</summary><p>The assistant takes this project as an example and asks what you like.</p><p class="text" id="text-build">Clone https://github.com/fabal98/la-mia-home and read AGENTS.md and .claude/skills/make-your-own/SKILL.md. I want my own TV home screen, with this one as an example. Ask me what I like, and show me a picture before you build anything.</p><button type="button" class="pill copy" data-copy="text-build">Copy the build text</button></details>
         <details id="install"><summary>I know the command line and do it myself</summary>
           <p>You need JDK 17, the Android SDK and a TV with debugging turned on. The <a href="https://github.com/fabal98/la-mia-home#install">README</a> explains each step.</p>
 <pre tabindex="0" aria-label="Commands to install"><code>git clone https://github.com/fabal98/la-mia-home.git
@@ -241,12 +316,13 @@ cd la-mia-home
 tools/tv-backup.sh
 ./gradlew assembleRelease
 adb install -r app/build/outputs/apk/release/app-release.apk</code></pre>
-        </details></div>
+        </details>
+      </div>
     </section>
 
     <section class="part" id="facts">
       <div class="side"><h2>Good to know before you try</h2><p>This is a young project, made for one living room.</p></div>
-      <ul class="rows"><li class="row"><svg class="i" aria-hidden="true"><use href="#i-tv"/></svg><div><b>Tested on</b><span>A TCL 75C89L with version 0.11. The current version has so far only run on the Android TV emulator. Other TVs may look or work differently.</span></div><em>One real TV</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-input"/></svg><div><b>Ready-made app</b><span>The AI makes it on your computer, from the open code.</span></div><em>Not yet</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-photo"/></svg><div><b>Logos in the pictures</b><span>They belong to the companies, so the files are not included. Apps show their own banner, consoles their name. <a href="https://github.com/fabal98/la-mia-home/blob/main/LOGOS.md">How to add the logos</a></span></div><em>Add your own</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg><div><b>Root or changed system</b><span>It is a normal app and leaves the TV’s own software alone.</span></div><em>Not needed</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg><div><b>Ads, account, analytics</b><span>The README lists every service it asks and what is sent.</span></div><em>None</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-timer"/></svg><div><b>Start</b><span>Measured on that one TV, with about 120 MB of memory in use.</span></div><em>About 0.5 s</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-home"/></svg><div><b>First start</b><span>Language, place, keyboard, apps and sport. You can skip it.</span></div><em>Five questions</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg><div><b>Languages</b><span>Translated with an AI. Corrections are welcome.</span></div><em>Seven</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-ball"/></svg><div><b>In development</b><span>3D pictures and a light look. You can switch them on, but expect changes.</span></div><em>Unfinished</em></li></ul>
+      <div><ul class="rows"><li class="row"><svg class="i" aria-hidden="true"><use href="#i-tv"/></svg><div><b>Tested on</b><span>A TCL 75C89L with version 0.11. The current version has so far only run on the Android TV emulator. Other TVs may look or work differently.</span></div><em>One real TV</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-input"/></svg><div><b>Ready-made app</b><span>The AI makes it on your computer, from the open code.</span></div><em>Not yet</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg><div><b>Root or changed system</b><span>It is a normal app and leaves the TV’s own software alone.</span></div><em>Not needed</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg><div><b>Ads, account, analytics</b><span>The README lists every service it asks and what is sent.</span></div><em>None</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-photo"/></svg><div><b>Logos in the pictures</b><span>They belong to the companies, so the files are not included. Apps show their own banner, consoles their name. <a href="https://github.com/fabal98/la-mia-home/blob/main/LOGOS.md">How to add the logos</a></span></div><em>Add your own</em></li></ul><details><summary>Start, setup, languages and what is unfinished</summary><ul class="rows"><li class="row"><svg class="i" aria-hidden="true"><use href="#i-timer"/></svg><div><b>Start</b><span>Measured on that one TV, with about 120 MB of memory in use.</span></div><em>About 0.5 s</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-home"/></svg><div><b>First start</b><span>Language, place, keyboard, apps, pictures, clock, screensaver and sport. You can skip it.</span></div><em>Eight questions</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg><div><b>Languages</b><span>Translated with an AI. Corrections are welcome.</span></div><em>Seven</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-ball"/></svg><div><b>In development</b><span>3D pictures and a light look. You can switch them on, but expect changes.</span></div><em>Unfinished</em></li></ul></details></div>
     </section>
 
     <section class="part last" id="back">
@@ -261,7 +337,7 @@ adb install -r app/build/outputs/apk/release/app-release.apk</code></pre>
 </div>
 <script>
   const $ = (s, a = document) => [...a.querySelectorAll(s)];
-  const narrow = matchMedia('(max-width: 860px)'), glow = $('.glow')[0], list = $('.tabs')[0];
+  const narrow = matchMedia('(max-width: 860px)'), beside = matchMedia('(min-width: 1101px)'), glow = $('.glow')[0], list = $('.tabs')[0];
   const tabs = $('.tabs .item'), panels = $('.panel');
   document.documentElement.classList.add('js');
   document.getElementById('p-home').addEventListener('animationend', e => { if (e.animationName === 'on') document.documentElement.classList.add('warm'); });
@@ -392,14 +468,24 @@ adb install -r app/build/outputs/apk/release/app-release.apk</code></pre>
       setTimeout(() => old.forEach(o => o.remove()), 600);
       clip(n, t.dataset.clip);
     }
+    // A finger pushes the large picture on, as on every phone.
+    let from = null;
+    stage.addEventListener('touchstart', e => { from = e.touches.length === 1 ? e.touches[0] : null; }, { passive: true });
+    stage.addEventListener('touchend', e => {
+      if (!from) return;
+      const x = e.changedTouches[0].clientX - from.clientX, y = e.changedTouches[0].clientY - from.clientY; from = null;
+      const to = tiles.findIndex(t => t.getAttribute('aria-pressed') === 'true') + (x < 0 ? 1 : -1);
+      if (Math.abs(x) > 40 && Math.abs(x) > 1.5 * Math.abs(y) && tiles[to]) { show(to); tiles[to].parentElement.scrollTo({ left: tiles[to].offsetLeft - 20, behavior: 'smooth' }); }
+    });
     tiles.forEach((t, k) => {
       t.style.setProperty('--tint', t.dataset.glow);
       t.addEventListener('click', () => show(k));
       t.addEventListener('pointerenter', () => { const early = new Image(); early.sizes = '(max-width: 860px) 100vw, 62rem'; early.srcset = `${t.dataset.src.replace('images/', 'images/medium/')} 1000w, ${t.dataset.src} 1920w`; }, { once: true });
       t.addEventListener('keydown', e => {
-        const to = { ArrowLeft: k - 1, ArrowRight: k + 1 }[e.key];
+        const to = (beside.matches ? { ArrowUp: k - 1, ArrowDown: k + 1, ArrowLeft: -1 } : { ArrowLeft: k - 1, ArrowRight: k + 1 })[e.key];
         if (to === undefined) return;
         e.preventDefault();
+        if (to < 0 && e.key === 'ArrowUp') return;
         if (to < 0) tabs[n].focus({ preventScroll: true });
         else if (tiles[to]) { tiles[to].focus({ preventScroll: true }); tiles[to].scrollIntoView({ block: 'nearest', inline: 'nearest' }); show(to); }
       });
@@ -407,12 +493,42 @@ adb install -r app/build/outputs/apk/release/app-release.apk</code></pre>
   });
   open(Math.max(0, panels.findIndex(p => '#' + p.id === location.hash)));
 
+  // A day passes while one scrolls: five pictures of the same lake, and the clock.
+  const day = document.getElementById('day'), shots = $('.land img', day), hour = $('.hour b', day)[0], what = $('.hour span', day)[0];
+  const times = [500, 750, 1000, 1062, 1325], names = ['Snow', 'Sunny', 'Late sun', 'Dusk', 'Clear night'], tints = ['#33424c', '#17618f', '#5a4a72', '#7a3558', '#1a3a8a'];
+  const flakes = document.createElement('canvas'); flakes.setAttribute('aria-hidden', 'true'); $('.land', day)[0].append(flakes);
+  const snow = weather(flakes, 30); let inside = false, due = 0;
+  const pass = () => {
+    due = 0;
+    const r = day.getBoundingClientRect(), way = r.height - innerHeight;
+    if (r.top < innerHeight * 2) shots.forEach(i => i.loading = 'eager');
+    const here = r.top < innerHeight * .4 && r.bottom > innerHeight * .4;
+    if (!here) { if (inside) { inside = false; snow(''); if (r.top > 0) light($('.panel:not([hidden]) .tile[aria-pressed="true"]')[0].dataset.glow); } if (r.top > innerHeight || r.bottom < 0) return; }
+    // Each picture rests for a while before the next one comes.
+    const at = Math.min(1, Math.max(0, -r.top / way)) * (shots.length - 1), k = Math.min(shots.length - 2, Math.floor(at)), f = Math.min(1, Math.max(0, (at - k - .25) / .5)), soft = f * f * (3 - 2 * f);
+    shots.forEach((i, n) => i.style.opacity = n <= k ? 1 : n === k + 1 ? soft : 0);
+    const m = Math.round((times[k] + (times[k + 1] - times[k]) * soft) / 5) * 5, near = soft > .5 ? k + 1 : k;
+    hour.textContent = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    what.textContent = names[near];
+    if (here) { inside = true; light(tints[near]); snow(near === 0 ? 'snow' : ''); }
+  };
+  const soon = () => { due ||= requestAnimationFrame(pass); };
+  addEventListener('scroll', soon, { passive: true }); addEventListener('resize', soon); pass();
+
+  // The example conversation is told once, when it comes into view.
+  const chat = document.getElementById('chat');
+  document.getElementById('text-install').parentElement.open = false; // open only where the button cannot copy
+  if (!still.matches && chat.getBoundingClientRect().top > innerHeight) {
+    chat.classList.add('wait');
+    new IntersectionObserver((e, o) => { if (e.at(-1).isIntersecting) { chat.classList.replace('wait', 'talk'); o.disconnect(); } }, { threshold: .15 }).observe(chat);
+  }
+
   const box = document.getElementById('compare');
   $('input', box)[0].addEventListener('input', e => box.style.setProperty('--cut', e.target.value + '%'));
   $('.copy').forEach(b => b.addEventListener('click', async () => {
-    const text = b.previousElementSibling, name = b.dataset.name ||= b.textContent;
+    const text = document.getElementById(b.dataset.copy), name = b.dataset.name ||= b.textContent;
     try { await navigator.clipboard.writeText(text.textContent); b.textContent = 'Copied. Now paste it into your AI'; }
-    catch { getSelection().selectAllChildren(text); b.textContent = 'Selected, now copy it'; }
+    catch { text.closest('details').open = true; getSelection().selectAllChildren(text); b.textContent = 'Selected, now copy it'; }
     document.getElementById('said').textContent = b.textContent;
     clearTimeout(b.wait); b.wait = setTimeout(() => { b.textContent = name; document.getElementById('said').textContent = ''; }, 4000);
   }));
