@@ -98,6 +98,7 @@ class Landscape(assets: AssetManager, val place: Place, sun: Double, moonPhase: 
 
 /** Shows a landscape: slow glide, twinkling stars, glittering water. The clock stands behind the mountains. */
 class LandscapeView(c: Context, private val land: Landscape, font: Typeface) : SaverView(c, font, 1 - land.dark, land.mood) {
+    override fun free() { super.free(); for (b in listOfNotNull(land.sky, land.land, land.lights, land.moon, land.mist)) b.recycle() }
     private val glow = Paint(Paint.FILTER_BITMAP_FLAG).apply { xfermode = PorterDuffXfermode(PorterDuff.Mode.ADD) }
     private val veil = Paint(Paint.DITHER_FLAG).apply { if (land.mood.fog > 0) {
         val c = land.hazeColour

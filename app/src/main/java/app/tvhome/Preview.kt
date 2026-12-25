@@ -23,6 +23,10 @@ internal class Preview(private val a: MainActivity) : View(a) {
     /** Another clock than the one that is chosen. */
     var clock = ClockFace.now
         set(v) { field = v; invalidate() }
+    /** With a menu open at the side, in this glass. */
+    var menu: Glass? = null
+        set(v) { field = v; invalidate() }
+    private val panes = HashMap<Bitmap, Bitmap>()
     private val hands = ClockArt(a::outfit)
     private val tiles = a.homeTiles()
     /** The first app whose wall can be shown, so that all styles are seen behind the same one. The badges wait for the matches. */
@@ -30,7 +34,7 @@ internal class Preview(private val a: MainActivity) : View(a) {
     private val tile = tiles.getOrNull(at)
     private val faces by lazy { tiles.drop(maxOf(0, at - 1)).take(6).map { t -> a.faceOn(t).let { f -> f to f.picture?.let { it.constantState?.newDrawable(resources) ?: it } } } }
     private val first = maxOf(0, at - 1)
-    private val icons by lazy { listOf(R.drawable.ic_home to 54f, R.drawable.ic_search to 101f, R.drawable.ic_apps to 149f, R.drawable.ic_input to 197f, R.drawable.ic_settings to 487f).map { (id, y) -> a.getDrawable(id)!!.mutate().apply { setTint(tone(if (id == R.drawable.ic_home) 255 else 170, 255, 255, 255)); setBounds(24, (y - 10).toInt(), 44, (y + 10).toInt()) } } }
+    private val icons by lazy { listOf(R.drawable.ic_home to 54f, R.drawable.ic_search to 101f, R.drawable.ic_apps to 149f, R.drawable.ic_input to 197f, R.drawable.ic_settings to 487f).filter { a.hasPorts || it.first != R.drawable.ic_input }.map { (id, y) -> a.getDrawable(id)!!.mutate().apply { setTint(tone(if (id == R.drawable.ic_home) 255 else 170, 255, 255, 255)); setBounds(24, (y - 10).toInt(), 44, (y + 10).toInt()) } } }
     private val halo = Artwork.halo(88, 50, 17, 8f)
 
     private val made = HashMap<Pictures, Bitmap>()
@@ -65,7 +69,7 @@ internal class Preview(private val a: MainActivity) : View(a) {
     private fun put(b: Bitmap) { if (b === now) return; old = now; now = b; if (old == null) { fade = 1f; invalidate() } else fading.start() }
 
     override fun onAttachedToWindow() { super.onAttachedToWindow(); a.wallMade = { made.remove(Pictures.FILMS); if (wanted == Pictures.FILMS) load(Pictures.FILMS) } }
-    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); fading.cancel(); a.wallMade = null; made.clear(); old = null; now = null; wanted = null }
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); fading.cancel(); a.wallMade = null; made.clear(); panes.clear(); old = null; now = null; wanted = null }
 
     private val pic = Paint(Paint.FILTER_BITMAP_FLAG)
     private val pen = Paint(Paint.ANTI_ALIAS_FLAG).apply { fontFeatureSettings = "'liga' 0" }
@@ -90,9 +94,38 @@ internal class Preview(private val a: MainActivity) : View(a) {
         tile?.let { t -> c.words(t.name, 104f, 224f, if (t.name.length <= 14) 48f else 36f, 600, spacing = -.025f) }
         c.save(); c.clipRect(68f, 0f, 960f, 540f)
         faces.indices.filter { first + it != at }.plus(at - first).forEach { i -> if (i in faces.indices) card(c, i, first + i == at) }
-        c.restore(); c.restore()
+        c.restore(); menu?.let { side(c, it) }; c.restore()
         shape.style = Paint.Style.STROKE; shape.strokeWidth = a.dp(2).toFloat(); shape.color = tone(70, 255, 255, 255)
         val round = a.dp(16).toFloat(); c.drawRoundRect(0f, 0f, width.toFloat(), height.toFloat(), round, round, shape); shape.style = Paint.Style.FILL
+    }
+
+    /** What the quick settings look like in this glass, above the page. */
+    private fun side(c: Canvas, g: Glass) {
+        c.drawColor(Color.argb(150, 0, 0, 0))
+        val f = Frost(26f, 1.5f, g); f.setBounds(0, 0, 436, 504)
+        if (g != Glass.SOLID) now?.let { f.put(panes.getOrPut(it) { pane(it) }, 506f, 18f, 960f); f.clear(1f) }
+        c.save(); c.translate(506f, 18f); f.draw(c)
+        c.words(tr("Quick settings"), 24f, 62f, 28f, 600)
+        val names = listOf("Wi-Fi", "Bluetooth", tr("Picture"), "Audio", tr("Sleep timer"), tr("Evening light"), tr("Screensaver"), tr("Help"))
+        for ((i, name) in names.withIndex()) {
+            val x = 24f + i % 2 * 198.5f; val y = 86f + i / 2 * 73f; val chosen = i == 0
+            r.set(x, y, x + 189.5f, y + 64f); shape.color = if (chosen) INK else tone(34, 255, 255, 255); c.drawRoundRect(r, 16f, 16f, shape)
+            c.words(name, x + 18, y + 37, 14f, 600, if (chosen) tone(16, 17, 22) else INK)
+        }
+        r.set(24f, 392f, 412f, 446f); shape.color = tone(34, 255, 255, 255); c.drawRoundRect(r, 16f, 16f, shape); c.words(tr("All settings"), 42f, 425f, 16f, 500)
+        c.restore()
+    }
+
+    /** The page behind the glass: its picture and the colours of the tiles are enough, as all of it is blurred. */
+    private fun pane(from: Bitmap): Bitmap = Bitmap.createBitmap(Glass.W, Glass.H, Bitmap.Config.ARGB_8888).also { b ->
+        val soft = if (from.config == Bitmap.Config.HARDWARE) from.copy(Bitmap.Config.ARGB_8888, false) else from
+        Canvas(b).apply {
+            drawColor(Artwork.base); scale(Glass.W / 960f, Glass.H / 540f)
+            if (soft != null) drawBitmap(soft, null, RectF(0f, 0f, 960f, 540f), Paint(Paint.FILTER_BITMAP_FLAG))
+            faces.forEachIndexed { i, (f, _) -> val x = 104f + 194 * i; shape.color = f.colour; drawRoundRect(x, 395f, x + 176, 494f, 16f, 16f, shape) }
+        }
+        if (soft != null && soft !== from) soft.recycle()
+        Glass.blur(b)
     }
 
     private fun card(c: Canvas, i: Int, chosen: Boolean) {

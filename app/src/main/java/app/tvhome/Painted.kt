@@ -14,7 +14,7 @@ enum class PaintedPlace { LAKE, FOREST, SEA, AURORA }
 class Painted(val place: PaintedPlace, private val sun: Double, moon: Double, seed: Int, real: Mood = Mood()) {
     /** The northern lights need a gap in the clouds, so there the sky is never quite covered. */
     val mood = if (place == PaintedPlace.AURORA) real.copy(cloud = min(real.cloud, .3f)) else real
-    class Layer(val image: Bitmap, val top: Float, val depth: Float)
+    class Layer(var image: Bitmap, val top: Float, val depth: Float)
     class Star(val x: Float, val y: Float, val r: Float, val beat: Float)
 
     companion object {
@@ -72,7 +72,7 @@ class Painted(val place: PaintedPlace, private val sun: Double, moon: Double, se
         return b
     }
 
-    val sky: Bitmap = picture(0f, H) {
+    var sky: Bitmap = picture(0f, H) {
         drawRect(-EDGE, 0f, W + EDGE, H, paint { shader = LinearGradient(0f, 0f, 0f, 540f, intArrayOf(col[0], col[1], Artwork.mix(col[1], col[2], .55f), col[2]), floatArrayOf(0f, .48f, .78f, 1f), Shader.TileMode.CLAMP) })
         if (dark > .3f) {
             // Milky Way: a soft band with many faint stars in it.
@@ -253,7 +253,7 @@ class Painted(val place: PaintedPlace, private val sun: Double, moon: Double, se
     }
 
     /** The lake or sea: the picture above it, upside down and softened, with quiet ripples. */
-    val water: Bitmap? = shore?.let { y0 ->
+    var water: Bitmap? = shore?.let { y0 ->
         val mirror = picture(y0, H, 1f) {
             save(); translate(0f, 2 * y0); scale(1f, -1f)
             drawBitmap(sky, null, RectF(-EDGE, 0f, W + EDGE, H), paint { })
@@ -314,7 +314,7 @@ class Painted(val place: PaintedPlace, private val sun: Double, moon: Double, se
     val day = sun > -2 && mood.fall == Fall.NONE && mood.cloud < .8f
 
     /** Two curtains of northern lights that sway against each other. */
-    val curtains: List<Bitmap> = if (place != PaintedPlace.AURORA || dark < .5f) emptyList() else List(2) { n ->
+    var curtains: List<Bitmap> = if (place != PaintedPlace.AURORA || dark < .5f) emptyList() else List(2) { n ->
         picture(0f, 500f, .4f) {
             val p1 = rnd.nextFloat() * 6; val p2 = rnd.nextFloat() * 6
             var px = -EDGE
@@ -332,7 +332,7 @@ class Painted(val place: PaintedPlace, private val sun: Double, moon: Double, se
     }
 
     /** Banks of cloud that cross the sky in two layers. */
-    val clouds: List<Bitmap> = if (mood.cloud < .15f) emptyList() else List(2) { n ->
+    var clouds: List<Bitmap> = if (mood.cloud < .15f) emptyList() else List(2) { n ->
         picture(0f, 420f) {
             val body = if (dark > .5f) Artwork.mix(col[2], col[0], .42f) else Artwork.mix(col[2], Color.WHITE, .3f - mood.cloud * .15f)
             val shade = if (dark > .5f) Artwork.mix(col[1], col[0], .3f) else Artwork.mix(col[1], col[2], .45f - mood.cloud * .2f)
@@ -354,16 +354,26 @@ class Painted(val place: PaintedPlace, private val sun: Double, moon: Double, se
     }
 
     /** A bank of mist that drifts between the hills. */
-    val mist: Bitmap = picture(0f, 200f, .3f) {
+    var mist: Bitmap = picture(0f, 200f, .3f) {
         repeat(34) {
             val mx = rnd.nextFloat() * W; val w = 120f + rnd.nextFloat() * 220; val my = 100f + (rnd.nextFloat() - .5f) * 70
             drawOval(mx - w, my - 22, mx + w, my + 22, paint { color = a(Artwork.mix(col[2], Color.WHITE, .12f), .1f); maskFilter = blur(24f) })
         }
     }
+
+    /** Does something with every layer, and keeps what comes back. */
+    fun each(f: (Bitmap) -> Bitmap) {
+        sky = f(sky); water = water?.let(f); curtains = curtains.map(f); clouds = clouds.map(f); mist = f(mist)
+        for (l in ranges + front) l.image = f(l.image)
+    }
+
+    /** Once painted, the layers only need to be in the memory for graphics, not a second time in the app's. */
+    fun settle() = apply { each { b -> b.copy(Bitmap.Config.HARDWARE, false)?.also { b.recycle() } ?: b } }
 }
 
 /** Shows a painted landscape: its layers glide past each other. The clock stands behind the mountains. */
 class PaintedView(c: Context, private val land: Painted, font: Typeface) : SaverView(c, font, 1 - land.dark, land.mood) {
+    override fun free() { super.free(); land.each { it.recycle(); it } }
     private val veil = Paint(Paint.DITHER_FLAG).apply { if (land.mood.fog > 0) {
         val c = land.hazeColour
         shader = LinearGradient(0f, 230f, 0f, 640f, intArrayOf(Artwork.alpha(c, 0), Artwork.alpha(c, (105 * land.mood.fog).toInt()), Artwork.alpha(c, (70 * land.mood.fog).toInt())), floatArrayOf(0f, .55f, 1f), Shader.TileMode.CLAMP)

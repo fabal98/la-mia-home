@@ -56,6 +56,8 @@ class MainActivity : Activity() {
         private val reminded = HashSet<String>()
         private var current: java.lang.ref.WeakReference<MainActivity>? = null
         /** Builds the page anew, after settings were put back from outside. */
+        /** The screensaver covers the home screen: what it keeps in memory for speed can go meanwhile. */
+        fun rest() { current?.get()?.takeIf { !it.isDestroyed }?.onTrimMemory(TRIM_MEMORY_BACKGROUND) }
         fun again() { current?.get()?.takeIf { !it.isDestroyed }?.recreate() }
     }
 
@@ -172,7 +174,7 @@ class MainActivity : Activity() {
         super.onCreate(state)
         current = java.lang.ref.WeakReference(this)
         Artwork.resources = resources; Artwork.pictures = Pictures.read(getSharedPreferences("home", MODE_PRIVATE))
-        Lang.load(this); Look.load(this); Clock.load(this); ClockFace.load(this); Weather.loadUnit(this); Where.load(this)
+        Lang.load(this); Look.load(this); Clock.load(this); ClockFace.load(this); Glass.load(this); Weather.loadUnit(this); Where.load(this)
         // Used before there was a setup: nothing to ask, and the keyboard stays the one of then.
         if (!prefs.contains("setup") && prefs.contains("asked")) prefs.edit().putBoolean("setup", true).apply { if (!prefs.contains("keyboard")) putString("keyboard", Keys.Layout.SWISS.name) }.apply()
         val first = !prefs.contains("setup")
@@ -235,7 +237,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
-        AutoHome.guest = false; shown = true; touched = false
+        AutoHome.guest = false; AutoHome.here = true; shown = true; touched = false
         front = true; main.post(replanDrift); liveHeld = false; lastKey = SystemClock.elapsedRealtime(); planLive()
         quick.forEach { it() }
         settingRows.forEach { it.second() }
@@ -327,7 +329,7 @@ class MainActivity : Activity() {
         }
     }
 
-    override fun onPause() { super.onPause(); front = false; planDrift(); main.removeCallbacks(goLive); stopLive(); main.removeCallbacks(tick); vpn.unwatch(); Inputs.unwatch(this, inputCallback); contentResolver.unregisterContentObserver(watchObserver); if (moving) endMove() }
+    override fun onPause() { super.onPause(); AutoHome.here = false; front = false; planDrift(); main.removeCallbacks(goLive); stopLive(); main.removeCallbacks(tick); vpn.unwatch(); Inputs.unwatch(this, inputCallback); contentResolver.unregisterContentObserver(watchObserver); if (moving) endMove() }
     override fun onDestroy() { super.onDestroy(); worker.shutdownNow(); painter.shutdownNow(); reader.shutdownNow(); lookups.shutdownNow(); filmWork.shutdownNow(); quiet.shutdownNow() }
 
     /** Android needs the memory, for example for a film: pictures that are not on screen go, and are loaded again when wanted. */
@@ -578,6 +580,12 @@ class MainActivity : Activity() {
         portBox.getChildAt(ports().indexOfFirst { it.connected == true }.coerceAtLeast(0)).requestFocus()
     }
 
+    /** False on a box, which has no inputs: then nothing speaks of them. */
+    internal val hasPorts get() = inputRows.ifEmpty { readInputs() }.any { it.port.contains("HDMI", true) }
+    /** What is on an input, as far as it is known. */
+    private fun portName(r: InputRow) = consoleOn(r)?.name ?: ownName(r) ?: r.title.takeIf { it != r.port } ?: if (prefs.getString("port:" + r.port, null) == Inputs.ELSE) tr("Something else") else null
+    internal fun setupPorts(from: () -> View?) = allPorts().map { r -> Setup.Choice(r.port, if (r.connected == true) tr("On") else "", { portName(r) ?: "" }) { choosePort(r, from) } }
+
     private fun allPorts() = inputRows.filter { it.port.contains("HDMI", true) }
 
     /** The ports worth showing: something is on there, or it is known what is plugged in. All of them if that leaves none. */
@@ -585,7 +593,7 @@ class MainActivity : Activity() {
         all.filter { it.connected == true || consoleOn(it) != null || ownName(it) != null || it.title != it.port }.ifEmpty { all } }
 
     /** The menu from top to bottom, with the ports while they are unfolded. */
-    private fun railItems(): List<View> = railTop + (if (portsOpen()) (0 until portBox.childCount).map(portBox::getChildAt) else emptyList()) + railEnd
+    private fun railItems(): List<View> = railTop.filter { it.visibility == View.VISIBLE } + (if (portsOpen()) (0 until portBox.childCount).map(portBox::getChildAt) else emptyList()) + railEnd
 
     /** One menu line: icon (with a green dot when something is on), then name and detail once the menu is open. */
     private inner class RailItem(icon: Int, name: String, detail: String? = null, on: Boolean = false, active: Boolean = false, inPorts: Boolean = false, action: () -> Unit) : LinearLayout(this@MainActivity) {
@@ -630,6 +638,8 @@ class MainActivity : Activity() {
         val focused = (0 until portBox.childCount).firstOrNull { portBox.getChildAt(it).hasFocus() }
         (0 until portBox.childCount).forEach { keyRules.remove(portBox.getChildAt(it)) }
         portBox.removeAllViews()
+        if (!hasPorts && hdmiItem.hasFocus()) homeButton.requestFocus()
+        hdmiItem.visibility = if (hasPorts) View.VISIBLE else View.GONE
         hdmiItem.showDot(ports().any { it.connected == true })
         ports().forEachIndexed { i, r ->
             val console = consoleOn(r)
@@ -1443,12 +1453,36 @@ class MainActivity : Activity() {
         line.contentDescription = "${line.text}, ${if (on) tr("On") else tr("Off")}"
     }
 
+    /** The blurred page behind the panels, and when the last one closed: one that follows at once still has the same page behind it. */
+    private var frost: Bitmap? = null
+    private var closedAt = 0L
+
+    /** The ground of a panel. The page is photographed once, small, before the panel is there; nothing is blurred while it moves. */
+    private fun frosted(wide: Int): Frost {
+        val glass = Glass.now; val f = Frost(dp(26).toFloat(), dp(1).toFloat(), glass)
+        if (glass == Glass.SOLID) return f
+        val page = window.decorView; val w = page.width.toFloat()
+        fun wear(b: Bitmap) = f.put(b, w - dp(18) - dp(wide), dp(18).toFloat(), w)
+        frost?.takeIf { panelOpen || SystemClock.uptimeMillis() - closedAt < 400 }?.let { wear(it); f.clear(1f); return f }
+        if (w <= 0 || !front) return f
+        val b = Bitmap.createBitmap(Glass.W, Glass.H, Bitmap.Config.ARGB_8888)
+        try {
+            android.view.PixelCopy.request(window, b, { result ->
+                if (result == android.view.PixelCopy.SUCCESS && !isDestroyed) {
+                    Glass.blur(b); frost = b; wear(b)
+                    ValueAnimator.ofFloat(0f, 1f).apply { duration = 140; addUpdateListener { f.clear(it.animatedValue as Float) }; start() }
+                }
+            }, main)
+        } catch (e: IllegalArgumentException) { } // no page on screen yet: it stays solid
+        return f
+    }
+
     /** Side panel with a few choices; back is what gets the focus when it closes. */
     internal fun showPanel(name: String, line: String, options: List<Pair<String, () -> Unit>>, start: Int = 0, body: View? = null, slide: Boolean = true, wide: Int = 372, on: (Int) -> Boolean? = { null }, about: List<String> = emptyList(), beside: View? = null, reached: (Int) -> Unit = { }, back: () -> View?) {
         // The heading stays; what is below it scrolls when there is more than fits.
         // about: a sentence for each choice, shown for the one that is selected. Its place is as high as the longest, so that nothing jumps.
         val told = text(14f, tone(190, 255, 255, 255)).apply { text = line; if (line.isEmpty() && about.isEmpty()) visibility = View.GONE; if (about.isNotEmpty()) minLines = if (Look.large) 4 else 3 }
-        val sheet = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = glassCard(26, solid = true); clipToOutline = true; setPadding(0, dp(30), 0, 0) }
+        val sheet = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; background = frosted(wide); clipToOutline = true; setPadding(0, dp(30), 0, 0) }
         sheet.addView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL; setPadding(dp(24), 0, dp(24), dp(4))
             addView(text(28f, weight = 600).apply { text = name; maxLines = 2; ellipsize = TextUtils.TruncateAt.END })
@@ -1503,7 +1537,7 @@ class MainActivity : Activity() {
         // Below a page of its own the home screen stays out of reach.
         for (v in if (setup.open) listOf(setup.box) else if (pages.open) listOf(pages.box, setup.box) else listOf(home as ViewGroup, allApps, filmPage, pages.box, setup.box)) v.descendantFocusability = ViewGroup.FOCUS_AFTER_DESCENDANTS
         (panelReturn() ?: cards[selected].view).requestFocus()
-        panel.visibility = View.GONE; panel.removeAllViews(); quick = emptyList(); panelUp = null; panelButtons = emptyList()
+        panel.visibility = View.GONE; panel.removeAllViews(); quick = emptyList(); panelUp = null; panelButtons = emptyList(); closedAt = SystemClock.uptimeMillis()
         if (followed) { followed = false; followedWall = true; syncGame(); showMatch(); pages.changed(); refreshMatches() }
         settingRows.forEach { it.second() }; if (setup.open) setup.refresh()
     }
@@ -1552,7 +1586,7 @@ class MainActivity : Activity() {
                 if ("nba" in shown) duel(40, "Lakers", "Celtics", "nba/500/lal", "nba/500/bos", "NBA", "basketball/nba") else null,
                 if ("race" in shown) Match(now + (if ("soon" in shown) 1 else 95) * 60_000, true, "", "", "", "", "Formula 1 · " + tr("Race"), "race", "racing/f1", "Monaco Grand Prix") else null,
                 if ("tennis" in shown) Match(now - 50 * 60_000, true, "", "", "", "", "Wimbledon · " + tr("Final"), "tennis", "tennis/atp", "J. Sinner – C. Alcaraz", live = true, note = "6-4  3-2") else null) + Fan.collect(this))
-            val pics = Fan.first(found, now, ::over)?.let { listOf(Football.badge(it, true), Football.badge(it, false)) }
+            val pics = Fan.first(found, now, ::over)?.let { it.key to listOf(Football.badge(it, true), Football.badge(it, false)) }
             main.post { if (!isDestroyed) {
                 val fresh = Fan.news(matches, found)
                 found.forEach { m -> m.score?.let { if (!it.live || m.key !in scores) scores[m.key] = it } }; scores.keys.retainAll(found.map { it.key }.toSet())
@@ -1703,7 +1737,8 @@ class MainActivity : Activity() {
     /** The match whose badges are in the line above the apps. */
     private var stripFor = ""
 
-    internal fun showMatch(pics: List<Bitmap?>? = null) {
+    /** pics: badges that are already here, with the match they belong to. The line may be about another one. */
+    internal fun showMatch(pics: Pair<String, List<Bitmap?>>? = null) {
         val now = System.currentTimeMillis()
         // While one thing is the big picture, the line tells what else is on today.
         val big = game?.key?.takeIf { showsGame() }
@@ -1716,7 +1751,7 @@ class MainActivity : Activity() {
             return
         }
         val badges = listOf(matchStrip.getChildAt(0) as ImageView, matchStrip.getChildAt(2) as ImageView)
-        if (pics != null) { stripFor = m.key; badges.zip(pics).forEach { (v, b) -> v.setImageBitmap(b) } }
+        if (pics?.first == m.key) { stripFor = m.key; badges.zip(pics.second).forEach { (v, b) -> v.setImageBitmap(b) } }
         else if (stripFor != m.key && !lookups.isShutdown) {
             stripFor = m.key; badges.forEach { it.setImageDrawable(null) }
             lookups.execute { val l = listOf(Football.badge(m, true), Football.badge(m, false)); main.post { if (!isDestroyed && stripFor == m.key) badges.zip(l).forEach { (v, b) -> v.setImageBitmap(b) } } }
@@ -1886,7 +1921,7 @@ class MainActivity : Activity() {
             fun paint() {
                 val f = v.hasFocus(); val ink = if (f) tone(16, 17, 22) else INK
                 bg.glass(f, lit = on())
-                image.setColorFilter(ink); title.setTextColor(ink); small.setTextColor(if (f) tone(84, 87, 96) else tone(165, 255, 255, 255))
+                image.setColorFilter(ink); title.setTextColor(ink); small.setTextColor(if (f) tone(84, 87, 96) else tone(200, 255, 255, 255))
                 val lit = on(); small.text = if (lit) "\u25CF  ${state()}" else state(); v.contentDescription = "$name, ${state()}"
                 if (lit) small.setTextColor(if (f == Look.light) Color.rgb(92, 224, 132) else Color.rgb(16, 128, 58))
             }
@@ -1997,7 +2032,7 @@ class MainActivity : Activity() {
         listOf(
             tr("Hold OK on an app") to tr("Move it, or take it off the home screen."),
             tr("Hold OK in Continue watching") to tr("Takes the title out of the row."),
-            "\u25C0  " + tr("Left") to tr("From the first app: the menu with search, all apps, HDMI inputs and settings."),
+            "\u25C0  " + tr("Left") to if (hasPorts) tr("From the first app: the menu with search, all apps, HDMI inputs and settings.") else tr("From the first app: the menu with search, all apps and settings."),
             "\u25BC  " + tr("Down") to tr("From the apps: Continue watching."),
             "\u25B2  " + tr("Up") to tr("From the apps: the next game and the buttons of a console. When a reminder shows: its button."),
             tr("Back") to tr("One step back, or closes what is open."),
@@ -2158,6 +2193,11 @@ class MainActivity : Activity() {
                 showPanel(tr("Clock style"), "", all.map { f -> f.title + (if (f == ClockFace.now) "   \u2713" else "") to { chooseClock(f); closePanel() } },
                     start = ClockFace.now.ordinal, about = all.map { it.about }, beside = preview, reached = { preview.clock = all[it] }) { v }
             }
+            line(R.drawable.ic_layers, tr("Glass effect"), tr("What lies behind shines through the menus at the side"), { Glass.now.title }) { v ->
+                val all = Glass.values().toList(); val preview = Preview(this).apply { show(Artwork.pictures); menu = Glass.now }
+                showPanel(tr("Glass effect"), "", all.map { g -> g.title + (if (g == Glass.now) "   \u2713" else "") to { Glass.choose(this, g); closePanel() } },
+                    start = Glass.now.ordinal, about = all.map { it.about }, beside = preview, reached = { preview.menu = all[it] }) { v }
+            }
             switch(R.drawable.ic_motion, tr("Animated background"), tr("The picture behind the apps moves gently"), "animated", false) { planDrift() }
             if (!Look.light) switch(R.drawable.ic_contrast, tr("Dark background for logos"), tr("For logos on white, like Netflix and YouTube"), "dark_tiles") { synchronized(darkPictures) { darkPictures.clear() }; tiles.indices.forEach(::bind) }
             switch(R.drawable.ic_evening, tr("Evening light"), tr("Warmer and darker colours in the evening"), "evening") { updateClock() }
@@ -2196,18 +2236,18 @@ class MainActivity : Activity() {
             switch(R.drawable.ic_ball, "Sport", tr("The next game or the live score, by the clock"), "saver_sport", false) { }
             switch(R.drawable.ic_flag, tr("Match day"), tr("In place of the pictures, from three hours before the game"), "saver_match") { }
         }
-        group(R.drawable.ic_gamepad, tr("Consoles and HDMI")) {
-            part(tr("What is connected"))
+        group(R.drawable.ic_gamepad, if (hasPorts) tr("Consoles and HDMI") else tr("Consoles")) {
+            if (hasPorts) part(tr("What is connected"))
             allPorts().forEach { r ->
                 line(if (consoleOn(r) != null) R.drawable.ic_gamepad else R.drawable.ic_hdmi, r.port, "", {
-                    consoleOn(r)?.name ?: ownName(r) ?: r.title.takeIf { it != r.port } ?: if (prefs.getString("port:" + r.port, null) == Inputs.ELSE) tr("Something else") else if (r.connected == true) tr("On") else tr("Empty")
+                    portName(r) ?: if (r.connected == true) tr("On") else tr("Empty")
                 }) { v -> choosePort(r) { v } }
             }
             part(tr("News and new games"))
             CONSOLES.forEach { t -> line(R.drawable.ic_gamepad, t.name, "", { tr("Open") }) { v -> pages.console(t) { v } } }
-            part(tr("More"))
-            switch(R.drawable.ic_input, tr("Show all inputs"), tr("In the menu, also the empty ones"), "all_ports", false) { fillPorts() }
-            switch(R.drawable.ic_gamepad, tr("Live console by itself"), tr("Without pressing the button; the TV goes black for a moment"), "live_auto", false) { liveHeld = false; if (!prefs.getBoolean("live_auto", false)) stopLive() }
+            if (hasPorts) part(tr("More"))
+            if (hasPorts) switch(R.drawable.ic_input, tr("Show all inputs"), tr("In the menu, also the empty ones"), "all_ports", false) { fillPorts() }
+            if (hasPorts) switch(R.drawable.ic_gamepad, tr("Live console by itself"), tr("Without pressing the button; the TV goes black for a moment"), "live_auto", false) { liveHeld = false; if (!prefs.getBoolean("live_auto", false)) stopLive() }
         }
         group(R.drawable.ic_film, tr("Films and series")) {
             line(R.drawable.ic_play, tr("Continue watching"), tr("The row below the apps. Hold OK on a title to remove it"), on = { WatchNext.allowed(this) && prefs.getBoolean("watch", true) }) { v ->

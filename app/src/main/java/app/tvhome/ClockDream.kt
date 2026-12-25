@@ -60,7 +60,7 @@ class ClockDream : DreamService() {
         isInteractive = false; isFullscreen = true
         scenery = Scenery(this).also { setContentView(it.stage) }
     }
-    override fun onDreamingStarted() { super.onDreamingStarted(); scenery?.start() }
+    override fun onDreamingStarted() { super.onDreamingStarted(); MainActivity.rest(); scenery?.start() }
     override fun onDreamingStopped() { super.onDreamingStopped(); scenery?.pause() }
     override fun onDetachedFromWindow() { super.onDetachedFromWindow(); scenery?.end(); scenery = null }
 }
@@ -162,7 +162,7 @@ class Scenery(private val c: Context, private val preview: Boolean = false, priv
     private var began = 0L
     fun start() { began = SystemClock.uptimeMillis(); weather = Weather.last(c); minute.run(); change.run(); forecast.run(); game.run() }
     fun pause() = main.removeCallbacksAndMessages(null)
-    fun end() { pause(); stage.removeAllViews(); worker.shutdownNow(); reporter.shutdownNow() }
+    fun end() { pause(); for (i in 0 until stage.childCount) stage.getChildAt(i).animate().cancel(); while (stage.childCount > 0) drop(); worker.shutdownNow(); reporter.shutdownNow() }
 
     private var strip: Pair<List<Day>, Bitmap?>? = null
     /** Drawn once, and again when the forecast or the day changes. */
@@ -229,17 +229,20 @@ class Scenery(private val c: Context, private val preview: Boolean = false, priv
             val make: () -> SaverView = if (shot != null) ({ PhotoView(c, shot, font) }) else if (kind == Saver.SOLID) {
                 val land = Landscape(c.assets, Place.values().let { it[turn % it.size] }, sun, Sky.moonPhase(now), seed, mood); { LandscapeView(c, land, font) }
             } else {
-                val land = Painted(PaintedPlace.values().filter { it != PaintedPlace.AURORA || sun < -9 }.let { it[turn % it.size] }, sun, Sky.moonPhase(now), seed, mood); { PaintedView(c, land, font) }
+                val land = Painted(PaintedPlace.values().filter { it != PaintedPlace.AURORA || sun < -9 }.let { it[turn % it.size] }, sun, Sky.moonPhase(now), seed, mood).settle(); { PaintedView(c, land, font) }
             }
             main.post { if (!worker.isShutdown) show(make()) }
             waiting = if (!small && kind == Saver.ONLINE && !Thread.currentThread().isInterrupted) OnlinePhotos.next(c, Saver.theme(c)) else null
         }
     }
 
+    /** Takes the lowest picture away, and its memory with it. */
+    private fun drop() { val v = stage.getChildAt(0) as SaverView; stage.removeViewAt(0); v.free() }
+
     private fun show(v: SaverView) {
         dress(v); v.alpha = 0f
         stage.addView(v, FrameLayout.LayoutParams(-1, -1))
-        v.animate().alpha(1f).setDuration(if (small) 500 else FADE_MS).withEndAction { while (stage.childCount > 1 && stage.getChildAt(0) !== v) stage.removeViewAt(0) }
+        v.animate().alpha(1f).setDuration(if (small) 500 else FADE_MS).withEndAction { while (stage.childCount > 1 && stage.getChildAt(0) !== v) drop() }
         shown()
     }
 }

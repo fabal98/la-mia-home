@@ -45,15 +45,16 @@
 - **Search that knows where things are.** Finds a film or series and says which of your apps has it, in your country or in others. It finishes titles while you type, and has ideas when you do not know what to watch: by kind, from what you are watching, or what is popular in your apps.
 - **Film page.** Poster, story, rating, director and cast, trailer, similar titles, a list of your own, and a button that opens the title in the right app.
 - **Quick settings.** Network, Bluetooth, picture, volume, sleep timer, evening light and VPN in one panel, and a page that explains the remote. You set the hours of the evening light.
-- **HDMI inputs** in the menu, named after what is plugged in, or by you, with a live picture on request.
+- **HDMI inputs** in the menu, named after what is plugged in, or by you, with a live picture on request. A box without inputs shows nothing about them.
 - **Screensaver.** A clock in painted landscapes that follow the real weather, the sun and the moon. Or a wall of pictures that glides over the whole screen, one film or series at a time, northern lights, or photos: your own, or the best of Wikimedia Commons by theme. On a match day it can show your team's game in the colours of both clubs. You choose the clock, the forecast, how long a picture stays, and whether pictures move.
 - **Your sport, not only football.** Follow as many teams, leagues, drivers and players as you like: football (men, women and national teams), Formula 1, IndyCar, NASCAR, tennis, NBA, WNBA, NFL, NHL, MLB, rugby, Australian football, golf and UFC.
 - **What is on comes first.** The home screen shows the next or live event with its score. On a big day it turns black and white, with a countdown and your app in front. If you like, a reminder comes up to an hour before, with a button for your app. Messages tell you when something starts, when a goal falls and how it ended.
 - **Pages for everything:** today, a calendar of the next seven days, results and tables. A football match also has line-ups, statistics and scorers.
 - **Every part can be switched off,** for each team or league on its own. Watching later? Hide all results.
 - **What is new for your console.** News and the games of PlayStation Plus, what is just out and what comes next, for PlayStation 5 and Nintendo Switch.
-- **A short setup at the first start:** language, place, keyboard, apps, their pictures, the clock, the screensaver and sport, in eight questions. A small TV shows how each style looks with your own apps. You can skip it.
+- **A short setup at the first start:** language, place, keyboard, apps, what is connected over HDMI, the pictures, the clock, the screensaver and sport, in nine questions. A small TV shows how each style looks with your own apps. You can skip it.
 - **Six clocks:** thin, bold, in the colour of the app, stacked, with hands, or small. The home screen and the screensaver can have different ones.
+- **Glass menus.** The page shines through the menus at the side, blurred. You choose how much, or not at all, and see it before.
 - **Your way.** Larger lettering for those who sit far away, 24 hours or AM/PM, Celsius or Fahrenheit, the town for the weather, and the VPN app you use.
 - **In seven languages:** English, Deutsch, Español, Français, Italiano, Nederlands, Português.
 
@@ -140,8 +141,8 @@ They move on the TV. [See them move on the website](https://fabal98.github.io/la
 
 This is a young project made for one living room. Please read this before you install it:
 
-- It has been tested on **only one real TV** (TCL 75C89L, Google TV) and on the Android TV emulator. The [list of tested TVs](TESTED.md) is waiting for yours. Version 0.17 was installed there over 0.11 and kept all settings. The home screen, the menu, the settings and the Home button were checked. The newer pictures, clocks, film pages and screensavers have so far only been seen on the emulator. On other TVs, some things may look or work differently.
-- **How smooth it is:** on that TV, with the same key presses in both, 0.3% of the pictures came late while moving through the apps, and 3.9% on Google TV's own home screen. Moving up and down it was 1.6% and 2.4%. Google TV needs less time for each picture (18 ms, here 24 ms). This was one short test, and the two screens show different things. The app used about 90 to 120 MB of memory.
+- It has been tried on **two real TVs** (TCL 75C89L and TCL QM8 85", both Google TV) and on the Android TV emulator. The [list of tested TVs](TESTED.md) is waiting for yours. On the 75C89L, version 0.18 was installed over 0.17 and kept all settings; the Home button and the screensaver were checked. The glass menus and the HDMI step of the setup, new in 0.19, have so far only been seen on the emulator. On other TVs, some things may look or work differently.
+- **How smooth it is:** on that TV, with the same key presses in both, 0.3% of the pictures came late while moving through the apps, and 3.9% on Google TV's own home screen. Moving up and down it was 1.6% and 2.4%. Google TV needs less time for each picture (18 ms, here 24 ms). This was one short test, and the two screens show different things. The app used about 90 to 120 MB of memory, and 104 to 111 MB with its screensaver on.
 - There is **no ready-made app to download** yet. You build it yourself, or [let your AI do it](#let-your-ai-do-it).
 - The translations were made with an AI. Corrections by native speakers are very welcome.
 - The list of starting apps is in the code ([`Tile.kt`](app/src/main/java/app/tvhome/Tile.kt)). Others can be added on the TV by holding OK in "All apps".
@@ -279,7 +280,7 @@ There is no server, no analytics and no account. The app asks these services dir
 | --- | --- |
 | Read TV listings | To show "Continue watching" |
 | Photos (optional) | For a screensaver with your own photos. They stay on the TV |
-| Accessibility service (optional) | To open this home screen when Google TV's opens. It only receives window changes of Google TV, not the content of the screen or what you type. Android shows its general warning all the same |
+| Accessibility service (optional) | To open this home screen when Google TV's opens. It only receives window changes of Google TV and that Home was pressed, not the content of the screen or what you type. Android shows its general warning all the same |
 | Device admin (optional) | To put the TV in standby when the sleep timer ends |
 | Exact alarms | So that the timer is on time |
 

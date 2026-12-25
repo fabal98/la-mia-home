@@ -1,5 +1,5 @@
 <resources>
     <string name="admin_text">Lässt den Timer den TV in Standby schalten.</string>
-    <string name="auto_home_text">Öffnet La mia Home statt der Startseite von Google TV. Es sieht nur, wann Google TV sich öffnet, sonst nichts.</string>
+    <string name="auto_home_text">Öffnet La mia Home statt der Startseite von Google TV. Es merkt nur, wann Google TV sich öffnet oder Home gedrückt wird, sonst nichts.</string>
     <string name="clock_name">Home-Uhr</string>
 </resources>

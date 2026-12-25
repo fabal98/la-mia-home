@@ -24,7 +24,7 @@ class InputsTest {
     }
     @Test fun consoles() {
         fun name(r: InputRow, chosen: String? = null) = Inputs.console(r, chosen)?.name
-        assertEquals("Switch 2", name(InputRow("a", "HDMI 2", "", true)))            // usual port
+        for (n in 1..4) assertNull(name(InputRow("a", "HDMI $n", "", true)))          // nothing is guessed from the number
         assertEquals("PlayStation 5", name(InputRow("a", "PS5", "HDMI 2", true)))     // its own name wins
         assertEquals("Switch 2", name(InputRow("a", "Nintendo Switch", "HDMI 4", true)))
         assertNull(name(InputRow("a", "Soundbar", "HDMI 2", true)))

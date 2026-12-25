@@ -14,7 +14,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 
 /**
- * The first start: language, place, keyboard, apps, their pictures, the clock, the screensaver and sport. Every step can be left as it is, and the whole can be skipped.
+ * The first start: language, place, keyboard, apps, what is connected, the pictures of the apps, the clock, the screensaver and sport. Every step can be left as it is, and the whole can be skipped.
  * On the left what it is about and how to go on, on the right the choices.
  */
 internal class Setup(private val a: MainActivity) {
@@ -27,6 +27,8 @@ internal class Setup(private val a: MainActivity) {
     val box = FrameLayout(a).apply { visibility = View.GONE }
     val open get() = box.visibility == View.VISIBLE
     private var at = 0
+    /** The steps in their order. A box without inputs is not asked about them. */
+    private var pages = (0..7).toList()
     /** The town of the TV's time zone, once it is known. */
     private var guess: Spot? = null
     private var views: List<View> = emptyList()
@@ -40,20 +42,21 @@ internal class Setup(private val a: MainActivity) {
         0 -> Lang.NAMES.toList().let { all -> Step(tr("Welcome"), tr("A few questions, and the home screen is yours. Which language do you prefer?"), all.indexOfFirst { it.first == Lang.code },
             all.map { (code, name) -> Choice(name, "", { if (code == Lang.code) "✓" else "" }) { if (code == Lang.code) go(1) else a.setupLanguage(code) } }) }
         1 -> Step(tr("Where is the TV?"), tr("For the weather, the light in the screensaver and where films are available. Only the position of the town is sent to Open-Meteo, never yours."), choices = listOfNotNull(
-            guess?.let { s -> Choice(s.name, tr("The town of the TV's time zone"), { if (Weather.chosen(a) && Weather.spot(a).name == s.name) "✓" else "" }) { a.setPlace(s, land = true); go(2) } },
+            guess?.let { s -> Choice(s.name, tr("The town of the TV's time zone"), { if (Weather.chosen(a) && Weather.spot(a).name == s.name) "✓" else "" }) { a.setPlace(s, land = true); go(at + 1) } },
             Choice(tr("Another place"), tr("Type the name of a town"), { if (Weather.chosen(a) && Weather.spot(a).name != guess?.name) Weather.spot(a).name else "" }) { val before = Weather.spot(a); a.choosePlace { if (Weather.spot(a) != before) next else focused() } },
             Choice(tr("Temperature"), tr("Celsius or Fahrenheit"), { if (Weather.fahrenheit) "°F" else "°C" }) { a.swapDegrees() }))
         2 -> Keys.Layout.values().toList().let { all -> Step(tr("Keyboard"), tr("The order of the letters in the search."), all.indexOf(Keys.layout),
-            all.map { l -> Choice(l.title, l.rows[0].take(6).uppercase().toList().joinToString(" ") + " \u2026" + l.special.let { if (it.isEmpty()) "" else "    $it" }, { if (l == Keys.layout) "✓" else "" }) { a.setKeyboard(l); go(3) } }) }
+            all.map { l -> Choice(l.title, l.rows[0].take(6).uppercase().toList().joinToString(" ") + " \u2026" + l.special.let { if (it.isEmpty()) "" else "    $it" }, { if (l == Keys.layout) "✓" else "" }) { a.setKeyboard(l); go(at + 1) } }) }
         3 -> Step(tr("Your apps"), tr("Turn on what should be on the home screen. You can move the apps later by holding OK."), choices = a.setupApps())
+        PORTS -> Step(tr("HDMI inputs"), tr("What is connected to the TV? A console gets a tile of its own while it is on. Leave open what you do not know."), choices = a.setupPorts { focused() })
         // The 3D pictures are not finished: only for those who have them already.
         4 -> Pictures.values().filter { it != Pictures.SOLID || it == Artwork.pictures }.let { all -> Step(tr("App pictures"), tr("Choose what you see behind your apps. The small TV shows how it looks."), all.indexOf(Artwork.pictures),
-            all.map { p -> Choice(p.title, "", { if (p == Artwork.pictures) "✓" else "" }) { a.choosePictures(p); go(5) } }, Preview(a).let { v -> Small(v, all.map { it.about }, { v.show(all[it]) }, { v.show(Artwork.pictures) }) }) }
+            all.map { p -> Choice(p.title, "", { if (p == Artwork.pictures) "✓" else "" }) { a.choosePictures(p); go(at + 1) } }, Preview(a).let { v -> Small(v, all.map { it.about }, { v.show(all[it]) }, { v.show(Artwork.pictures) }) }) }
         5 -> ClockFace.values().toList().let { all -> Step(tr("Clock style"), tr("Choose how the time is shown. The small TV shows how it looks."), all.indexOf(ClockFace.now),
-            all.map { f -> Choice(f.title, "", { if (f == ClockFace.now) "✓" else "" }) { a.chooseClock(f); go(6) } }, Preview(a).let { v -> Small(v, all.map { it.about }, { v.clock = all[it] }, { v.show(Artwork.pictures); v.clock = ClockFace.now }) }) }
+            all.map { f -> Choice(f.title, "", { if (f == ClockFace.now) "✓" else "" }) { a.chooseClock(f); go(at + 1) } }, Preview(a).let { v -> Small(v, all.map { it.about }, { v.clock = all[it] }, { v.show(Artwork.pictures); v.clock = ClockFace.now }) }) }
         // Those that work at once: the others need a key or a folder, or are not finished.
         6 -> Saver.KINDS.filter { it == Saver.kind(a) || it != Saver.SOLID && it != Saver.OWN && (it != Saver.FILMS || Where.hasKey) }.let { all -> Step(tr("Screensaver"), tr("Choose what the TV shows when nobody uses it. You turn it on in the settings, under Screensaver."), all.indexOf(Saver.kind(a)),
-            all.map { k -> Choice(Saver.kindName(k), "", { if (k == Saver.kind(a)) "✓" else "" }) { Saver.set(a, "saver", k); go(7) } }, SaverPreview(a).let { v -> Small(v, all.map(a::aboutSaver), { v.show(all[it]) }, { v.show(Saver.kind(a)) }) }) }
+            all.map { k -> Choice(Saver.kindName(k), "", { if (k == Saver.kind(a)) "✓" else "" }) { Saver.set(a, "saver", k); go(at + 1) } }, SaverPreview(a).let { v -> Small(v, all.map(a::aboutSaver), { v.show(all[it]) }, { v.show(Saver.kind(a)) }) }) }
         else -> Step(tr("Your sport"), tr("Follow as many teams, leagues, drivers and players as you like. You see what comes next, scores and results. No sport? Just finish."), choices = Group.values().map { g ->
             Choice(g.title, "", { Following.list(a).filter { Leagues.of(it.league)?.group == g }.let { l -> if (l.size == 1) l[0].name else if (l.isEmpty()) "" else "${l.size}" } }) { a.follows.group(g, null) { focused() } } })
     }
@@ -74,19 +77,21 @@ internal class Setup(private val a: MainActivity) {
     private fun clear() { (views + listOfNotNull(if (::next.isInitialized) next else null, if (::skip.isInitialized) skip else null)).forEach { a.keyRules.remove(it) } }
 
     private fun go(n: Int) {
-        if (n >= STEPS) return finish()
-        clear(); at = n; val s = step(n); line = maxOf(0, s.start)
+        // The TV may tell of its inputs a moment after the start: asked anew as long as that step is still to come.
+        if (n <= 4) pages = if (a.hasPorts) listOf(0, 1, 2, 3, PORTS, 4, 5, 6, 7) else (0..7).toList()
+        if (n >= pages.size) return finish()
+        clear(); at = n; val s = step(pages[n]); line = maxOf(0, s.start)
         val left = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL }
-        left.addView(a.text(14f, tone(170, 255, 255, 255), 500).apply { text = "${n + 1} / $STEPS" })
+        left.addView(a.text(14f, tone(170, 255, 255, 255), 500).apply { text = "${n + 1} / ${pages.size}" })
         left.addView(a.text(40f, weight = 600).apply { text = s.title; maxLines = 2 }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(10) })
         val preview = s.small
         // With a preview the sentence changes with what is selected, in a place that is always as high.
         val told = a.text(16f, tone(205, 255, 255, 255)).apply { text = s.about; setLineSpacing(dp(4).toFloat(), 1f); if (preview != null) minLines = if (Look.large) 4 else 3 }
         left.addView(told, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
-        next = button(if (n == STEPS - 1) tr("Finish") else tr("Continue"), reached = { if (preview != null) { preview.reset(); told.text = s.about } }) { go(at + 1) }
+        next = button(if (n == pages.size - 1) tr("Finish") else tr("Continue"), reached = { if (preview != null) { preview.reset(); told.text = s.about } }) { go(at + 1) }
         skip = button(tr("Skip the setup"), quiet = true) { a.showPanel(tr("Skip the setup?"), tr("You find the questions again in the settings, under General."), listOf(tr("Go on with the questions") to { a.closePanel() }, tr("Skip the setup") to { a.closePanel(); finish() })) { next } }
         left.addView(next, LinearLayout.LayoutParams(dp(250), dp(54)).apply { topMargin = dp(30) })
-        if (n < STEPS - 1) left.addView(skip, LinearLayout.LayoutParams(dp(250), dp(44)).apply { topMargin = dp(26) })
+        if (n < pages.size - 1) left.addView(skip, LinearLayout.LayoutParams(dp(250), dp(44)).apply { topMargin = dp(26) })
         val note = a.text(14f, tone(160, 255, 255, 255)).apply { text = tr("You can change all of this later in the settings.") }
 
         val column = LinearLayout(a).apply { orientation = LinearLayout.VERTICAL; if (preview == null) setPadding(0, dp(48), 0, dp(48)) else setPadding(0, dp(6), 0, dp(12)) }
@@ -158,5 +163,5 @@ internal class Setup(private val a: MainActivity) {
         a.setupDone(guess)
     }
 
-    companion object { const val STEPS = 8 }
+    private companion object { const val PORTS = 8 }
 }

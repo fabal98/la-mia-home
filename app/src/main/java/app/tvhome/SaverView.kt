@@ -104,6 +104,9 @@ abstract class SaverView(c: Context, private val font: Typeface, private val vei
         pic.alpha = 255; box.set(l, t, l + s.picture.width / k, t + s.picture.height / k); canvas.drawBitmap(s.picture, null, box, pic)
     }
 
+    /** Called when it has left the screen for good. Without it the large pictures of several scenes would stay until Android tidies up. */
+    open fun free() { signs.values.forEach { it.picture.recycle() }; signs.clear(); stamp?.recycle(); stamp = null; stampFor = "" }
+
     /** t: seconds since the picture came; glide: from +1 to -1 while it is shown. */
     protected abstract fun picture(canvas: Canvas, t: Float, glide: Float)
 

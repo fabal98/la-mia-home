@@ -20,8 +20,6 @@ class Tile(
     val logo: String = "",
     /** Consoles only: words in the name the device reports over HDMI. */
     val hdmiNames: List<String> = emptyList(),
-    /** Consoles only: the port to assume when the device does not say its name. */
-    val usualPort: String? = null,
 ) {
     val isConsole get() = packages.isEmpty()
 }
@@ -29,7 +27,7 @@ class Tile(
 /** A console gets a tile, in front of the apps, while it is on. */
 val CONSOLES = listOf(
     Tile("PlayStation 5", "", Scene.CONSOLE, Color.rgb(46, 116, 255), Color.rgb(0, 70, 184), hdmiNames = listOf("ps5", "playstation"), logo = "logo_ps5"),
-    Tile("Switch 2", "", Scene.HANDHELD, Color.rgb(255, 78, 70), Color.rgb(230, 0, 18), hdmiNames = listOf("switch", "nintendo"), usualPort = "HDMI 2", logo = "logo_switch2"),
+    Tile("Switch 2", "", Scene.HANDHELD, Color.rgb(255, 78, 70), Color.rgb(230, 0, 18), hdmiNames = listOf("switch", "nintendo"), logo = "logo_switch2"),
 )
 
 /** The apps the home screen starts with. On the TV, others can be added, and these removed or moved. */

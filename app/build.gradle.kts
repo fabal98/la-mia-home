@@ -17,8 +17,8 @@ android {
         applicationId = "app.tvhome"
         minSdk = 26
         targetSdk = 36
-        versionCode = 17
-        versionName = "0.17"
+        versionCode = 19
+        versionName = "0.19"
         // The user's own free TMDB key, on a line of its own in tmdb-key.txt. Without it the search does not know which service has a film.
         val key = rootProject.file("tmdb-key.txt").takeIf { it.exists() }?.readLines()?.map { it.trim() }?.firstOrNull { Regex("[A-Za-z0-9._-]{20,400}").matches(it) }.orEmpty()
         buildConfigField("String", "TMDB_KEY", "\"$key\"")

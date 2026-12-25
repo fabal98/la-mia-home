@@ -18,8 +18,11 @@ Ask these together, not one by one:
 - Which TV is it, and does it run Google TV or Android TV? Apple TV, Fire TV, Samsung, LG and Roku are different systems: say so, and stop, for all but Fire TV, which nobody has tested.
 - Which town, for the weather? Which country, for the streaming services?
 - A football team, or none?
+- For a TV: what is connected to which HDMI input? A PlayStation, a Switch, an Xbox, a soundbar, nothing? For a box or stick, leave this out: it has no inputs.
 
 Write the answers to `local.properties` (see the README). Look up the coordinates yourself. Everything else in sport (more teams, leagues, drivers, players) is chosen on the TV.
+
+What is connected is also chosen on the TV, see step 5. Keep the answer until then, and never fill it in by guessing from the number of the input.
 
 For film pages and "where to watch", a free TMDB key is needed. Create an empty `tmdb-key.txt`, explain where to get the key, and let the person paste it **into the file**. The app works without it.
 
@@ -62,16 +65,23 @@ Take a screenshot and look at it before you say that it works:
 adb exec-out screencap -p > screenshots/first.png
 ```
 
-## 5. Things to offer, not to do
+## 5. Go through the setup together
+
+At the first start the app asks nine short questions, eight on a box. The person answers with the remote. Help with the step **HDMI inputs**: compare what the TV shows with what they told you in step 2. A name that is there already was reported by the device itself. For the others they press OK on the input and choose. A console gets its own tile only while it is on, and only if the app knows on which input it is.
+
+Skipped, or something was plugged in later: Settings → Consoles and HDMI, or hold OK on the input in the menu.
+
+## 6. Things to offer, not to do
 
 Explain each one and let the person decide:
 
-- **Home button opens it:** in the app, Settings → Most used → Always open La mia Home. They grant an accessibility permission, which is only used to notice that Google TV's home screen has opened. If Android calls it a restricted setting, they must allow that on the app's page first.
+- **Home button opens it:** in the app, Settings → Most used → Always open La mia Home. They grant an accessibility permission, which is only used to notice that Google TV's home screen has opened or that Home was pressed. If Android calls it a restricted setting, they must allow that on the app's page first.
 - **Continue watching:** needs the permission to read TV listings. The app asks for it.
 - **Screensaver:** save the present one first with `adb shell settings get secure screensaver_components`.
+- **Glass effect:** how much shines through the menus at the side, under Settings → Appearance, with a preview.
 - **Sleep timer:** needs device admin. It must be withdrawn before the app can be uninstalled.
 
-## 6. Finish
+## 7. Finish
 
 Tell them in a few lines what is installed, what was changed besides, where the backup is, and how to undo it. Remind them to turn off wireless debugging.
 

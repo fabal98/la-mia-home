@@ -1,5 +1,5 @@
 <resources>
     <string name="admin_text">Permite al temporizador poner la TV en reposo.</string>
-    <string name="auto_home_text">Abre La mia Home en vez de la pantalla de inicio de Google TV. Solo ve cuándo se abre Google TV, nada más.</string>
+    <string name="auto_home_text">Abre La mia Home en vez de la pantalla de inicio de Google TV. Solo nota cuándo se abre Google TV o se pulsa Inicio, nada más.</string>
     <string name="clock_name">Reloj Home</string>
 </resources>

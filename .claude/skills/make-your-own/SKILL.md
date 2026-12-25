@@ -31,6 +31,8 @@ Get the app as it is running on an emulator first. Then, for each wish: change i
 | Original logos on the tiles | [`LOGOS.md`](../../../LOGOS.md): where to find them, size and names |
 | Backgrounds of the apps | `Artwork.kt` for the drawings, `Pictures.kt` for the other styles and the walls, `Motion.kt` for how they move, 3D ones in `tools/pictures/` |
 | Light and dark | `Look.kt` |
+| Glass effect of the menus | `Glass.kt` |
+| Consoles and what can be on an HDMI input | `CONSOLES` in `Tile.kt`, `Inputs.kt`. Never guess it from the number of the input |
 | Another language | a new file like `German.kt`, `Lang.kt`, `res/values-…/strings.xml` |
 | Screensaver | `Painted.kt` for the painted landscapes, `SaverPictures.kt` for walls, films, northern lights and match day, `Photos.kt` for photos, `Landscape.kt` and `tools/pictures/places.metal` for the 3D ones |
 | Town, country, team | `local.properties` |

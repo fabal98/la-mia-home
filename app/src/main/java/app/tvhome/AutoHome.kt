@@ -1,8 +1,13 @@
 package app.tvhome
 
 import android.accessibilityservice.AccessibilityService
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import android.view.accessibility.AccessibilityEvent
@@ -14,25 +19,54 @@ import android.view.accessibility.AccessibilityEvent
  * and has to be allowed on the TV.
  */
 class AutoHome : AccessibilityService() {
-    private val recent = ArrayDeque<Long>()
+    private val brake = Brake()
+    private val main = Handler(Looper.getMainLooper())
+    private val later = Runnable { if (!guest && !here && googleHome) open() }
+    /** Whether the last window of Google TV was its home screen, and not a panel of its own that somebody wants to see. */
+    private var googleHome = false
 
+    /**
+     * Android says when Home was pressed, also when Google TV is already open and no window changes. It only tells: the key itself
+     * goes its usual way, so nothing here can hold it up.
+     */
+    private val homeKey = object : BroadcastReceiver() {
+        override fun onReceive(c: Context, i: Intent) {
+            if (i.getStringExtra("reason") != "homekey") return
+            if (guest) { guest = false; open() }
+            // Pressed again while this app was still opening, Google TV stays in front without a new window: look once more.
+            main.removeCallbacks(later); main.postDelayed(later, 1_000)
+        }
+    }
+    private var listening = false
+
+    @android.annotation.SuppressLint("UnspecifiedRegisterReceiverFlag") // there is no such flag before Android 13
     override fun onServiceConnected() {
         running = this
+        if (!listening) {
+            @Suppress("DEPRECATION") val closed = IntentFilter(Intent.ACTION_CLOSE_SYSTEM_DIALOGS)
+            // Comes from the system only: since Android 12 no app may send it.
+            if (Build.VERSION.SDK_INT >= 33) registerReceiver(homeKey, closed, RECEIVER_NOT_EXPORTED) else registerReceiver(homeKey, closed)
+            listening = true
+        }
         // After a restart Google TV is on screen before this service can hear of it.
         if (SystemClock.elapsedRealtime() < 4 * 60_000 && !MainActivity.shown) open()
     }
-    override fun onUnbind(i: Intent?): Boolean { running = null; return super.onUnbind(i) }
+    override fun onUnbind(i: Intent?): Boolean { running = null; deafen(); return super.onUnbind(i) }
+    override fun onDestroy() { deafen(); super.onDestroy() }
+    private fun deafen() { main.removeCallbacks(later); if (listening) { listening = false; unregisterReceiver(homeKey) } }
     override fun onInterrupt() { }
 
     override fun onAccessibilityEvent(e: AccessibilityEvent) {
         if (e.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || e.packageName != GOOGLE_TV) return
-        if (guest || e.className?.startsWith("$GOOGLE_TV.home.") != true) return
-        // Should this app ever fail to open, Google TV must stay usable.
-        val now = SystemClock.elapsedRealtime()
-        while (recent.isNotEmpty() && now - recent.first() > 20_000) recent.removeFirst()
-        if (recent.size >= 6) return
-        recent.addLast(now)
-        open()
+        // Small windows without a name of their own come and go on every page of it: they say nothing.
+        val name = e.className?.toString()?.takeIf { it.startsWith(GOOGLE_TV) } ?: return
+        googleHome = name.startsWith("$GOOGLE_TV.home.")
+        if (guest || !googleHome) return
+        when (brake.next(SystemClock.elapsedRealtime())) {
+            Brake.Way.OPEN -> open()
+            Brake.Way.WAIT -> { main.removeCallbacks(later); main.postDelayed(later, 3_000) }
+            Brake.Way.STOP -> { }
+        }
     }
 
     private fun open() {
@@ -42,11 +76,33 @@ class AutoHome : AccessibilityService() {
     companion object {
         const val GOOGLE_TV = "com.google.android.apps.tv.launcherx"
         private var running: AutoHome? = null
-        /** Google TV was opened on purpose: leave it alone until this home screen is opened again. */
+        /** Google TV was opened on purpose: leave it alone until Home is pressed or this home screen is opened again. */
         var guest = false
+        /** Whether this home screen is on show. */
+        var here = false
+            set(v) { field = v; if (v) running?.brake?.arrived() }
 
         fun on(c: Context) = Settings.Secure.getString(c.contentResolver, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES).orEmpty()
             .split(':').any { it.startsWith(c.packageName + "/") && it.endsWith(".AutoHome") }
         fun off() { running?.disableSelf() }
+    }
+}
+
+/**
+ * Should this app ever fail to open, Google TV must stay usable: after six tries in a row without success it is left alone for a while.
+ * Somebody who presses Home many times is no failure. But both home screens must not take turns without end either, so then there is a short wait.
+ */
+class Brake {
+    enum class Way { OPEN, WAIT, STOP }
+    private val failed = ArrayDeque<Long>()
+    private val all = ArrayDeque<Long>()
+
+    fun arrived() = failed.clear()
+    fun next(now: Long): Way {
+        for (l in listOf(failed, all)) while (l.isNotEmpty() && now - l.first() > 20_000) l.removeFirst()
+        if (failed.size >= 6) return Way.STOP
+        if (all.size >= 12) return Way.WAIT
+        failed.addLast(now); all.addLast(now)
+        return Way.OPEN
     }
 }
