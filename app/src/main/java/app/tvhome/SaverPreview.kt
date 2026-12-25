@@ -45,8 +45,9 @@ internal class SaverPreview(private val a: MainActivity) : FrameLayout(a) {
         if (new == Saver.OWN && !OwnPhotos.allowed(a)) { while (running.isNotEmpty()) stop(running[0]); say(tr("Your photos are shown here once you have chosen a folder.")); return }
         main.postDelayed({ say(tr("One moment…")) }, if (first) 900L else 1250L)
         main.postDelayed({
+            // A picture that comes late, after somebody has moved on, must not stop the next one.
             lateinit var s: Scenery
-            s = Scenery(a, preview = true, small = true, kind = new) { if (running.lastOrNull() === s) { main.removeCallbacksAndMessages(null); say(null) }; if (running.lastOrNull() === s) main.postDelayed({ if (running.lastOrNull() === s) while (running.size > 1) stop(running[0]) }, 700) }
+            s = Scenery(a, preview = true, small = true, kind = new) { if (kind == new && running.lastOrNull() === s) { main.removeCallbacksAndMessages(null); say(null) }; if (running.lastOrNull() === s) main.postDelayed({ if (running.lastOrNull() === s) while (running.size > 1) stop(running[0]) }, 700) }
             s.clock = clock; s.face = face; s.stage.background = null
             running += s; addView(s.stage, LayoutParams(-1, -1)); s.start()
         }, if (first) 0L else 350L)
