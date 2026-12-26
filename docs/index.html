@@ -167,6 +167,12 @@
   .row b { display: block; font-weight: 500; font-size: 1.125rem; }
   .row span { display: block; color: #c9cdd9; font-size: 1rem; line-height: 1.45; }
   .row em { font-style: normal; font-weight: 500; text-align: right; font-variant-numeric: tabular-nums; }
+  .asks { display: grid; gap: .6rem; }
+  .asks details { padding: 0; border-radius: 1.1rem; background: linear-gradient(100deg, rgb(255 255 255 / .115), rgb(140 150 210 / .15)); box-shadow: inset 0 0 0 1px rgb(255 255 255 / .13); }
+  .asks summary { display: flex; justify-content: space-between; align-items: center; gap: 1.2rem; width: auto; padding: 1rem 1.45rem; border-radius: 1.1rem; list-style: none; color: #fff; font-weight: 500; font-size: 1.125rem; line-height: 1.35; text-decoration: none; transition: background .16s; }
+  .asks summary::-webkit-details-marker { display: none; } .asks summary:hover { background: rgb(255 255 255 / .07); }
+  .asks summary .i { flex: none; transition: transform .3s var(--ease); } .asks [open] summary .i { transform: rotate(180deg); }
+  .asks p { margin: 0; padding: 0 1.45rem 1.25rem; color: #c9cdd9; max-width: 68ch; text-wrap: pretty; }
   .last .pill { margin-top: 1.6rem; }
   footer { margin-top: clamp(5rem, 10vw, 8rem); padding: 1.75rem 0 3rem; border-top: 1px solid var(--line); }
   footer p { font-size: .9375rem; color: #a3a8b7; margin-bottom: .75rem; max-width: 74ch; }
@@ -198,6 +204,7 @@
     .chat li { max-width: 92%; }
     .glow { background: radial-gradient(30rem 32rem at 95% 5rem, color-mix(in oklab, var(--glow) 58%, transparent), transparent 74%), radial-gradient(26rem 24rem at 0% 100%, color-mix(in oklab, var(--glow) 26%, transparent), transparent 74%); }
   }
+  @media (max-width: 480px) { nav [href="#questions"] { display: none; } }
   @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } *, *::before { transition: none !important; animation: none !important; } .fx, .sky, .land canvas { display: none; } }
 </style>
 </head>
@@ -210,7 +217,7 @@
 <div class="wrap">
   <header>
     <strong>La mia Home</strong><span class="hello" id="hello"></span>
-    <nav aria-label="Page"><a href="#ai">Install</a><a href="#back">Remove</a><a href="https://github.com/fabal98/la-mia-home">GitHub</a></nav>
+    <nav aria-label="Page"><a href="#ai">Install</a><a href="#questions">Questions</a><a href="#back">Remove</a><a href="https://github.com/fabal98/la-mia-home">GitHub</a></nav>
   </header>
   <main id="main">
     <h1>Your TV, without the noise.</h1>
@@ -331,6 +338,19 @@ TV=ADDRESS:PORT tools/tv-install.sh</code></pre>
     <section class="part" id="facts">
       <div class="side"><h2>Good to know before you try</h2><p>This is a young project, made for one living room.</p></div>
       <div><ul class="rows"><li class="row"><svg class="i" aria-hidden="true"><use href="#i-tv"/></svg><div><b>Tested on</b><span>A TCL 75C89L runs 0.24, an Onn 4K runs 0.21 and a TCL QM8 runs 0.16. The current version is 0.25. Some new parts have so far only been seen on the Android TV emulator. Other TVs may look or work differently.</span></div><em>Two TVs, one box</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-input"/></svg><div><b>Ready-made app</b><span>The AI makes it on your computer, from the open code.</span></div><em>Not yet</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-settings"/></svg><div><b>Root or changed system</b><span>It is a normal app and leaves the TV’s own software alone.</span></div><em>Not needed</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-shield"/></svg><div><b>Ads, account, analytics</b><span>The README lists every service it asks and what is sent.</span></div><em>None</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-photo"/></svg><div><b>Logos in the pictures</b><span>They belong to the companies, so the files are not included. Apps show their own banner, consoles their name. <a href="https://github.com/fabal98/la-mia-home/blob/main/LOGOS.md">How to add the logos</a></span></div><em>Add your own</em></li></ul><details><summary>Start, setup, languages and what is unfinished</summary><ul class="rows"><li class="row"><svg class="i" aria-hidden="true"><use href="#i-timer"/></svg><div><b>Start</b><span>Measured on that one TV, with about 120 MB of memory in use.</span></div><em>About 0.5 s</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-home"/></svg><div><b>First start</b><span>Language, place, keyboard, apps, pictures, clock, screensaver and sport. You can skip it.</span></div><em>A few questions</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-mic"/></svg><div><b>Languages</b><span>Translated with an AI. Corrections are welcome.</span></div><em>Seven</em></li><li class="row"><svg class="i" aria-hidden="true"><use href="#i-ball"/></svg><div><b>In development</b><span>3D pictures and a light look. You can switch them on, but expect changes.</span></div><em>Unfinished</em></li></ul></details></div>
+    </section>
+
+    <section class="part" id="questions">
+      <div class="side"><h2>What people ask</h2><p>Something missing? <a href="https://github.com/fabal98/la-mia-home/issues">Ask on GitHub</a>.</p></div>
+      <div class="asks">
+        <details open><summary>Will the Home button open it?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p>Yes, once you turn on “Always open La mia Home” under Settings, Most used. Until then you open it like any other app, and the Home button goes to Google TV.</p></details>
+        <details><summary>Why does that need the accessibility permission?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p>On Google TV you cannot simply pick another home screen. With this permission the app notices when Google TV’s home screen comes up or Home is pressed, and opens itself. It cannot read your screen or what you type, but Android shows its general warning all the same. You can leave it off.</p></details>
+        <details><summary>Can the AI break something on my TV?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p>It installs a normal app, saves how your TV is set before that, and has rules to ask before it changes a setting. An AI can still make mistakes, so read what it wants to do before you say yes.</p></details>
+        <details><summary>Do I have to sign in to Netflix and the others again?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p>No. Your apps stay as they are, with your accounts. La mia Home only opens them.</p></details>
+        <details><summary>What does it cost?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p>The app is free. The AI assistant comes from another company, and some of them need a paid plan.</p></details>
+        <details><summary>Does it work on Fire TV, Samsung or LG?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p>It is made for Google TV and Android TV, from Android 8 on. Nobody has tried it on a Fire TV yet. Samsung, LG, Roku and Apple TV use other systems, so it cannot go on those.</p></details>
+        <details><summary>How do I get a new version?<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></summary><p>The app looks once a day whether there is one. Then tell your AI: “Save my settings, then update the app.” Use the same computer as the first time, and your settings stay.</p></details>
+      </div>
     </section>
 
     <section class="part last" id="back">
