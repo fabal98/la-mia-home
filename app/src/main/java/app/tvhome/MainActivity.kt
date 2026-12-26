@@ -2019,6 +2019,8 @@ class MainActivity : Activity() {
     private fun stopLive() {
         if (liveId == null) return
         liveId = null; liveReady = false
+        // The TV (seen on a TCL 75C89L) keeps the volume of the live picture for the whole input: without this the console stays silent until a restart.
+        try { live?.setStreamVolume(1f) } catch (e: RuntimeException) { }
         try { live?.reset() } catch (e: RuntimeException) { }
         live = null
         if (liveSeen) showHero(selected, animate = false)

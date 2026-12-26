@@ -86,7 +86,7 @@ Until the Home button opens it, Back on the home screen may lead to whatever was
 
 Skipped, or something was plugged in later: Settings → Consoles and HDMI, or hold OK on the input in the menu. There they can also give the input a name of their own.
 
-At the end look at the home screen: the weather should be under the date after a moment. "No internet" there means the TV has none; other apps on it will not work either. If something else does not work, `tools/tv-report.sh` shows what the app wrote down on the TV.
+At the end look at the home screen: the weather should be under the date after a moment. "No internet" there means the TV has none; other apps on it will not work either. If a console has no sound after its live picture, the app is older than 0.25.1: restart the TV and update. If something else does not work, `tools/tv-report.sh` shows what the app wrote down on the TV.
 
 The names of pages and settings in these guides are the English ones. On the TV they are in the language of the person, so say them as they are written there. The settings themselves are behind the last line of the quick settings, "All settings".
 
