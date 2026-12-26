@@ -82,6 +82,7 @@ These are in the app and can be switched on under Settings, but they are not fin
 | --- | --- |
 | ![Picture wall: posters behind Netflix](docs/images/style-wall.webp) | ![Soft light behind Netflix](docs/images/style-light.webp) |
 | ![Large logo of Netflix](docs/images/style-logo.webp) | ![A drawing behind Netflix](docs/images/home-app.webp) |
+| ![Choosing a picture of your own, with a preview](docs/images/choose-picture.webp) | ![YouTube with a picture of one's own behind it](docs/images/own-picture.webp) |
 
 They move on the TV. [See them move on the website](https://fabal98.github.io/la-mia-home/#p-style).
 
